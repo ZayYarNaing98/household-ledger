@@ -60,7 +60,7 @@ func run() error {
 	svc := ledger.NewService(store.New(db))
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(svc, log, web.FS),
+		Handler:           httpapi.New(svc, log, httpapi.Options{UI: web.FS, ClientIPHeader: cfg.ClientIPHeader}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

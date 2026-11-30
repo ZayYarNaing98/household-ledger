@@ -1,5 +1,7 @@
 // Household Ledger browser UI. No framework and no build step: it calls the
-// JSON API under /api/v1 and builds the page with DOM methods. Text from the
+// JSON API under /api/v1 and builds the page with DOM methods. Signing in with
+// a username and password gives an HttpOnly session cookie that the browser
+// sends automatically; this script never sees it. Text from the
 // API is always set with textContent, never innerHTML, so notes cannot inject markup.
 'use strict';
 
@@ -9,7 +11,7 @@ const THEME_KEY = 'hl-theme';
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
-  token: localStorage.getItem(TOKEN_KEY),
+  token: localStorage.getItem(TOKEN_KEY), // only when signed in with an API token
   me: null,              // the signed-in member
   household: null,
   members: new Map(),    // id -> member
@@ -61,11 +63,12 @@ class APIError extends Error {
 }
 
 async function api(path, { method = 'GET', body, token = state.token } = {}) {
-  const headers = { Authorization: `Bearer ${token}` };
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`; // otherwise the session cookie is used
   if (body) headers['Content-Type'] = 'application/json';
   let res;
   try {
-    res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined });
+    res = await fetch(path, { method, headers, body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin' });
   } catch {
     throw new APIError(0, { error: { message: "Can't reach the server. Is it running?" } });
   }
@@ -166,16 +169,43 @@ function showSignIn(message) {
   const err = $('#signin-error');
   err.hidden = !message;
   err.textContent = message || '';
-  $('#token').focus();
+  $('#username').focus();
 }
 
-function signOut(message) {
+async function signOut(message) {
+  if (!state.token) {
+    try { await api('/api/v1/logout', { method: 'POST' }); } catch { /* already signed out */ }
+  }
   state.token = null;
   localStorage.removeItem(TOKEN_KEY);
+  $('#password').value = '';
   showSignIn(message);
 }
 
 $('#signin-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = e.submitter;
+  btn.disabled = true;
+  try {
+    await api('/api/v1/login', {
+      method: 'POST',
+      token: null,
+      body: { username: $('#username').value, password: $('#password').value },
+    });
+    state.token = null;
+    localStorage.removeItem(TOKEN_KEY);
+    $('#password').value = '';
+    await start();
+  } catch (err) {
+    $('#password').value = '';
+    showSignIn(err.message);
+    $('#password').focus();
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+$('#token-form').addEventListener('submit', async (e) => {
   e.preventDefault();
   const token = $('#token').value.trim();
   const btn = e.submitter;
@@ -195,6 +225,43 @@ $('#signin-form').addEventListener('submit', async (e) => {
 
 $('#signout-btn').addEventListener('click', () => signOut());
 
+// Change password dialog.
+const accountDialog = $('#account-dialog');
+$('#account-btn').addEventListener('click', () => {
+  $('#password-form').reset();
+  $('#password-error').hidden = true;
+  $('#account-username').value = state.me.username || '';
+  accountDialog.showModal();
+  $('#current-password').focus();
+});
+$('#password-cancel').addEventListener('click', () => accountDialog.close());
+$('#password-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const errBox = $('#password-error');
+  errBox.hidden = true;
+  if ($('#new-password').value !== $('#repeat-password').value) {
+    errBox.textContent = 'The new passwords do not match.';
+    errBox.hidden = false;
+    return;
+  }
+  const btn = e.submitter;
+  btn.disabled = true;
+  try {
+    await api('/api/v1/password', {
+      method: 'POST',
+      body: { current_password: $('#current-password').value, new_password: $('#new-password').value },
+    });
+    accountDialog.close();
+    toast('Password changed. Other devices were signed out.');
+  } catch (err) {
+    if (err.status === 401) { accountDialog.close(); handleError(err); return; }
+    errBox.textContent = err.message;
+    errBox.hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
+});
+
 // ---- Loading ---------------------------------------------------------------
 
 async function start() {
@@ -209,6 +276,11 @@ async function start() {
   const { categories } = await api('/api/v1/categories');
   state.categories = categories;
   state.categoryById = new Map(categories.map((c) => [c.id, c]));
+
+  const accountBtn = $('#account-btn');
+  accountBtn.hidden = !state.me.username;
+  accountBtn.textContent = state.me.username || '';
+  accountBtn.setAttribute('aria-label', `Account: ${state.me.username || ''}. Change password`);
 
   $('#household-chip').textContent = `${state.household.name} · ${state.members.size} ${state.members.size === 1 ? 'member' : 'members'}`;
   $('#add-date').value = state.today;
@@ -420,18 +492,21 @@ $('#add-btn').addEventListener('click', () => {
 });
 
 function handleError(err) {
-  if (err.status === 401) signOut('Your token is no longer valid. Please sign in again.');
+  if (err.status === 401) signOut('Your session has ended. Please sign in again.');
   else toast(err.message);
 }
 
 // ---- Boot ------------------------------------------------------------------
 
 applyTheme(localStorage.getItem(THEME_KEY) || 'system');
-if (state.token) {
-  start().catch((err) => {
-    if (err.status === 401) signOut('Your saved token is no longer valid. Please sign in again.');
-    else showSignIn(err.message);
-  });
-} else {
-  showSignIn();
-}
+// Try the saved API token or the session cookie; show sign-in if neither works.
+start().catch((err) => {
+  if (err.status === 401) {
+    const hadToken = Boolean(state.token);
+    state.token = null;
+    localStorage.removeItem(TOKEN_KEY);
+    showSignIn(hadToken ? 'Your saved token is no longer valid. Please sign in again.' : '');
+  } else {
+    showSignIn(err.message);
+  }
+});

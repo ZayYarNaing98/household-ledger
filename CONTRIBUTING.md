@@ -6,7 +6,7 @@ Thanks for helping. This project is also a place to learn Go, so questions in is
 
 ```sh
 cp .env.example .env
-make init NAME=Home ADMIN=You
+make init NAME=Home ADMIN=You     # asks for a password
 make dev
 make test
 ```

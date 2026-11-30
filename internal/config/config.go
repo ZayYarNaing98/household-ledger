@@ -15,6 +15,9 @@ type Config struct {
 	LogLevel   slog.Level
 	Store      string // "sqlite" or "d1"
 	SQLitePath string
+	// ClientIPHeader is the header with the visitor's real IP behind a proxy,
+	// e.g. "CF-Connecting-IP" behind Cloudflare. Used to limit login attempts.
+	ClientIPHeader string
 
 	CFAccountID    string
 	CFD1DatabaseID string
@@ -27,6 +30,7 @@ func FromEnv() (Config, error) {
 		Port:           env("PORT", "8080"),
 		Store:          strings.ToLower(env("STORE", "sqlite")),
 		SQLitePath:     env("SQLITE_PATH", "./data/ledger.db"),
+		ClientIPHeader: os.Getenv("CLIENT_IP_HEADER"),
 		CFAccountID:    os.Getenv("CF_ACCOUNT_ID"),
 		CFD1DatabaseID: os.Getenv("CF_D1_DATABASE_ID"),
 		CFAPIToken:     os.Getenv("CF_API_TOKEN"),

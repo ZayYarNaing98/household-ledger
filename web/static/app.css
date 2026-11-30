@@ -89,6 +89,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .signin-card { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 16px; padding: 28px; }
 .signin-card p { margin: 0; }
 
+.token-signin { font-size: 14px; color: var(--text-2); }
+.token-signin summary { cursor: pointer; padding: 4px 0; }
+.token-signin form { margin-top: 12px; }
+
+/* Dialog */
+.dialog { width: min(440px, calc(100vw - 32px)); color: var(--text); padding: 24px; }
+.dialog::backdrop { background: rgba(0, 0, 0, .45); }
+.dialog p { margin: 0; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
+
 /* Top bar */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
 .topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-block: 16px; }

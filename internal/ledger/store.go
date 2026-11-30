@@ -23,7 +23,21 @@ type Store interface {
 	CreateMember(ctx context.Context, m Member, tokenHash string) error
 	MemberByTokenHash(ctx context.Context, tokenHash string) (Member, error)
 	MemberByDiscordID(ctx context.Context, discordID string) (Member, error)
+	GetMember(ctx context.Context, id string) (Member, error)
+	// MemberByUsername returns the member and their password hash.
+	MemberByUsername(ctx context.Context, username string) (Member, string, error)
+	// SetCredentials sets a member's username and password hash. It returns
+	// ErrUsernameTaken if another member already has the username.
+	SetCredentials(ctx context.Context, memberID, username, passwordHash string) error
 	ListMembers(ctx context.Context, householdID string) ([]Member, error)
+
+	// Sessions are stored by the SHA-256 of their token.
+	CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error
+	// MemberBySession returns the member owning a session that has not expired at now.
+	MemberBySession(ctx context.Context, tokenHash string, now time.Time) (Member, error)
+	DeleteSession(ctx context.Context, tokenHash string) error
+	DeleteMemberSessions(ctx context.Context, memberID string) error
+	DeleteExpiredSessions(ctx context.Context, now time.Time) error
 
 	CreateCategory(ctx context.Context, c Category) error
 	GetCategory(ctx context.Context, householdID, id string) (Category, error)

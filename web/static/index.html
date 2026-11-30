@@ -11,20 +11,34 @@
 </head>
 <body>
 
-  <!-- Sign-in: shown when no token is saved in this browser. -->
+  <!-- Sign-in: shown when the browser has no valid session. -->
   <main id="signin" class="signin" hidden>
-    <form id="signin-form" class="card signin-card">
+    <div class="card signin-card">
       <div class="brand">
         <span class="logo" aria-hidden="true"><svg viewBox="0 0 32 32"><path d="M9 23V14l7-5 7 5v9M13 23v-4h6v4"/></svg></span>
         <h1>Household Ledger</h1>
       </div>
-      <p class="muted">Paste the API token that <code>hlctl init</code> or <code>hlctl add-member</code> printed for you.</p>
-      <label class="field">API token
-        <input id="token" name="token" type="password" autocomplete="current-password" placeholder="hl_..." required>
-      </label>
-      <p id="signin-error" class="error" role="alert" hidden></p>
-      <button class="btn btn-strong" type="submit">Sign in</button>
-    </form>
+      <form id="signin-form" class="stack">
+        <label class="field">Username
+          <input id="username" name="username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+        </label>
+        <label class="field">Password
+          <input id="password" name="password" type="password" autocomplete="current-password" required>
+        </label>
+        <p id="signin-error" class="error" role="alert" hidden></p>
+        <button class="btn btn-strong" type="submit">Sign in</button>
+      </form>
+      <details class="token-signin">
+        <summary>Sign in with an API token instead</summary>
+        <form id="token-form" class="stack">
+          <label class="field">API token
+            <input id="token" name="token" type="password" autocomplete="off" placeholder="hl_..." required>
+          </label>
+          <button class="btn btn-outline" type="submit">Use token</button>
+        </form>
+      </details>
+      <p class="muted small">Forgot your password? Ask your household admin to run <code>hlctl set-password</code>.</p>
+    </div>
   </main>
 
   <!-- The app: shown after sign-in. -->
@@ -43,6 +57,7 @@
         </div>
         <button id="theme-btn" class="btn btn-outline" type="button"></button>
         <button id="add-btn" class="btn btn-strong" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
+        <button id="account-btn" class="btn btn-ghost" type="button" hidden></button>
         <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
       </div>
     </header>
@@ -117,6 +132,28 @@
       </div>
     </main>
   </div>
+
+  <dialog id="account-dialog" class="card dialog" aria-labelledby="account-title">
+    <form id="password-form" class="stack">
+      <h2 id="account-title">Change password</h2>
+      <p class="muted small">You will stay signed in here and be signed out on other devices.</p>
+      <input type="text" id="account-username" autocomplete="username" hidden>
+      <label class="field">Current password
+        <input id="current-password" type="password" autocomplete="current-password" required>
+      </label>
+      <label class="field">New password (at least 10 characters)
+        <input id="new-password" type="password" autocomplete="new-password" minlength="10" required>
+      </label>
+      <label class="field">Repeat new password
+        <input id="repeat-password" type="password" autocomplete="new-password" minlength="10" required>
+      </label>
+      <p id="password-error" class="error" role="alert" hidden></p>
+      <div class="dialog-actions">
+        <button id="password-cancel" class="btn btn-outline" type="button">Cancel</button>
+        <button class="btn btn-strong" type="submit">Change password</button>
+      </div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" role="status" hidden>
     <span id="toast-text"></span>

@@ -34,7 +34,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	svc := ledger.NewService(store.New(db))
-	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), web.FS))
+	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{UI: web.FS}))
 	t.Cleanup(srv.Close)
 	return &fixture{srv: srv, svc: svc}
 }

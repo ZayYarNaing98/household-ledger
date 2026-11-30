@@ -22,13 +22,13 @@ git clone https://github.com/ZayYarNaing98/household-ledger.git
 cd household-ledger
 cp .env.example .env
 
-make init NAME=Home ADMIN=Alex     # creates ./data/ledger.db and prints the admin's API token, once
-make dev                           # open http://localhost:8080 and paste the token
+make init NAME=Home ADMIN=Alex     # creates ./data/ledger.db and asks for Alex's password
+make dev                           # open http://localhost:8080 and sign in as "alex"
 ```
 
 The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
 
-Or call the API directly with the token `make init` printed:
+`make init` also prints an API token for scripts. Call the API with it:
 
 ```sh
 TOKEN=hl_...
@@ -40,24 +40,24 @@ curl -s localhost:8080/api/v1/transactions -H "Authorization: Bearer $TOKEN" \
 curl -s "localhost:8080/api/v1/summary?period=month" -H "Authorization: Bearer $TOKEN"
 ```
 
-Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam`.
+Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `go run ./cmd/hlctl set-password -username sam`.
 
-## Using Cloudflare D1
+## Hosting for free with Cloudflare
 
-1. Create a database in the Cloudflare dashboard (Storage & Databases → D1), or with `npx wrangler d1 create household-ledger`. Copy its ID.
-2. Create an API token with only the **D1 Edit** permission (My Profile → API Tokens).
-3. In `.env`, set `STORE=d1`, `CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID` and `CF_API_TOKEN`.
-4. Run `make init NAME=Home ADMIN=Alex` (it creates the tables first), then `make dev`.
+Run the app on a machine you already have, keep the data in Cloudflare D1, and publish it at your own hostname through a Cloudflare Tunnel, all on free plans. `docker compose up -d` starts the app and the tunnel together. Step-by-step guide: [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
 
-The server reaches D1 through Cloudflare's REST API, so it runs on any host: Fly.io, Render, a home server behind Cloudflare Tunnel, or a container from the included `Dockerfile`.
+To only switch local development to D1: set `STORE=d1` and the three `CF_` values in `.env` (the API token needs just **D1 Edit**), then `make init` and `make dev`.
 
 ## API
 
-All `/api/v1` endpoints need `Authorization: Bearer <token>`. Amounts are integers in minor units (4500 = 45.00).
+`/api/v1` endpoints accept either the session cookie from signing in, or `Authorization: Bearer <API token>` for scripts. Amounts are integers in minor units (4500 = 45.00).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz` | liveness check (no auth) |
+| POST | `/api/v1/login` | `{"username", "password"}` → sets the session cookie |
+| POST | `/api/v1/logout` | ends this browser's session |
+| POST | `/api/v1/password` | `{"current_password", "new_password"}`; signs out other devices |
 | GET | `/api/v1/me` | you, your household and its members |
 | GET, POST | `/api/v1/categories` | list or create categories |
 | GET | `/api/v1/transactions?month=2026-11&kind=expense&category_id=&member_id=&limit=` | list, newest first |
@@ -70,6 +70,12 @@ All `/api/v1` endpoints need `Authorization: Bearer <token>`. Amounts are intege
 
 Errors always look like `{"error": {"code": "validation", "message": "amount: must be greater than 0 ...", "field": "amount"}}`.
 
+### Sign-in security
+
+- Passwords are hashed with argon2id. Sessions last 30 days in an `HttpOnly`, `SameSite=Lax` cookie (also `Secure` over HTTPS), and only a hash of each session is stored.
+- Cross-site POST, PATCH and DELETE requests are rejected with Go's `http.CrossOriginProtection`.
+- Failed sign-ins are limited to 5 per username and 20 per IP every 15 minutes. Errors never say whether the username or the password was wrong.
+
 ### Who can do what
 
 - Every request acts inside the caller's own household. Entries in other households return `404`, as if they did not exist.
@@ -79,7 +85,7 @@ Errors always look like `{"error": {"code": "validation", "message": "amount: mu
 
 ```text
 cmd/server         HTTP server
-cmd/hlctl          admin CLI: migrate, init, add-member
+cmd/hlctl          admin CLI: init, add-member, set-password, migrate
 internal/ledger    domain types and business rules (no HTTP or SQL)
 internal/store     SQL implementation of ledger.Store, migration runner
   sqlite/          local SQLite adapter (pure Go)
@@ -105,8 +111,9 @@ make build   # bin/server and bin/hlctl
 1. Setup: repo, CI, D1 database, first migration ✅
 2. Core API: service, SQLite and D1 stores, REST endpoints, tests ✅
 3. Web UI: embedded dashboard, light, dark and system themes ✅
-4. Discord: slash commands (`/add`, `/today`, `/month`, `/delete`, `/undo`) with forms and buttons
-5. Public v0.1: CSV export, budgets, release
+4. Username and password sign-in, free hosting guide ✅
+5. Discord: slash commands (`/add`, `/today`, `/month`, `/delete`, `/undo`) with forms and buttons
+6. Public v0.1: CSV export, budgets, release
 
 ## Contributing
 

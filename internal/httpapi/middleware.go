@@ -11,16 +11,21 @@ import (
 // authedHandler is a handler that runs for a signed-in member.
 type authedHandler func(w http.ResponseWriter, r *http.Request, actor ledger.Member)
 
-// authed checks the "Authorization: Bearer <token>" header and passes the
-// member to next. The member's household is the only one next can touch.
+// authed identifies the caller and passes the member to next. It accepts
+// either "Authorization: Bearer <API token>" (scripts, curl) or the session
+// cookie set at login (the browser UI). The member's household is the only
+// one next can touch.
 func (s *Server) authed(next authedHandler) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if !ok || token == "" {
-			s.fail(w, r, ledger.ErrUnauthorized)
-			return
+		var (
+			actor ledger.Member
+			err   = ledger.ErrUnauthorized
+		)
+		if token, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
+			actor, err = s.svc.Authenticate(r.Context(), strings.TrimSpace(token))
+		} else if c, cerr := r.Cookie(sessionCookie); cerr == nil {
+			actor, err = s.svc.AuthenticateSession(r.Context(), c.Value)
 		}
-		actor, err := s.svc.Authenticate(r.Context(), strings.TrimSpace(token))
 		if err != nil {
 			s.fail(w, r, err)
 			return
