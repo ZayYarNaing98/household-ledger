@@ -64,17 +64,20 @@ func run(cmd string, args []string) error {
 	ctx := context.Background()
 	svc := ledger.NewService(store.New(db))
 
+	// Every command needs the tables, so apply pending migrations first.
+	// It is a no-op when the schema is already up to date.
+	applied, err := app.Migrate(ctx, db)
+	if err != nil {
+		return err
+	}
+	for _, name := range applied {
+		fmt.Println("applied", name)
+	}
+
 	switch cmd {
 	case "migrate":
-		applied, err := app.Migrate(ctx, db)
-		if err != nil {
-			return err
-		}
 		if len(applied) == 0 {
 			fmt.Println("already up to date")
-		}
-		for _, name := range applied {
-			fmt.Println("applied", name)
 		}
 		return nil
 

@@ -2,6 +2,7 @@
 package httpapi
 
 import (
+	"io/fs"
 	"log/slog"
 	"net/http"
 
@@ -14,8 +15,9 @@ type Server struct {
 	log *slog.Logger
 }
 
-// New returns the API as an http.Handler.
-func New(svc *ledger.Service, log *slog.Logger) http.Handler {
+// New returns the API as an http.Handler. If ui is not nil, its files (the
+// browser app) are served at "/".
+func New(svc *ledger.Service, log *slog.Logger, ui fs.FS) http.Handler {
 	s := &Server{svc: svc, log: log}
 	mux := http.NewServeMux()
 
@@ -41,6 +43,10 @@ func New(svc *ledger.Service, log *slog.Logger) http.Handler {
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusNotFound, "not_found", "no such endpoint")
 	})
+
+	if ui != nil {
+		mux.Handle("/", static(ui))
+	}
 
 	return s.recoverer(s.logRequests(mux))
 }

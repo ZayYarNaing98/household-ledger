@@ -2,7 +2,7 @@
 
 A small, open-source app for recording a family's daily income and expenses. A Go HTTP server stores data in [Cloudflare D1](https://developers.cloudflare.com/d1/) (or a local SQLite file) and exposes a JSON API for the web UI and chat commands.
 
-Status: early. The REST API, the D1 and SQLite stores and the admin CLI work. The web UI and Discord commands are next (see [Roadmap](#roadmap)).
+Status: early. The web UI, the REST API, the D1 and SQLite stores and the admin CLI work. Discord commands are next (see [Roadmap](#roadmap)).
 
 ## Features
 
@@ -22,12 +22,13 @@ git clone https://github.com/ZayYarNaing98/household-ledger.git
 cd household-ledger
 cp .env.example .env
 
-make migrate                       # create the SQLite tables in ./data/ledger.db
-make init NAME=Home ADMIN=Alex     # prints the admin's API token, once
-make dev                           # API on http://localhost:8080
+make init NAME=Home ADMIN=Alex     # creates ./data/ledger.db and prints the admin's API token, once
+make dev                           # open http://localhost:8080 and paste the token
 ```
 
-Try it with the token `make init` printed:
+The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
+
+Or call the API directly with the token `make init` printed:
 
 ```sh
 TOKEN=hl_...
@@ -46,7 +47,7 @@ Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam`.
 1. Create a database in the Cloudflare dashboard (Storage & Databases → D1), or with `npx wrangler d1 create household-ledger`. Copy its ID.
 2. Create an API token with only the **D1 Edit** permission (My Profile → API Tokens).
 3. In `.env`, set `STORE=d1`, `CF_ACCOUNT_ID`, `CF_D1_DATABASE_ID` and `CF_API_TOKEN`.
-4. Run `make migrate`, then `make init NAME=Home ADMIN=Alex`, then `make dev`.
+4. Run `make init NAME=Home ADMIN=Alex` (it creates the tables first), then `make dev`.
 
 The server reaches D1 through Cloudflare's REST API, so it runs on any host: Fly.io, Render, a home server behind Cloudflare Tunnel, or a container from the included `Dockerfile`.
 
@@ -85,6 +86,7 @@ internal/store     SQL implementation of ledger.Store, migration runner
   d1/              Cloudflare D1 REST API adapter
 internal/httpapi   JSON handlers, auth and logging middleware
 internal/config    environment variables
+web/static         browser UI (HTML, CSS, JS), embedded with go:embed
 migrations         numbered .sql files, embedded in the binaries
 ```
 
@@ -102,7 +104,7 @@ make build   # bin/server and bin/hlctl
 
 1. Setup: repo, CI, D1 database, first migration ✅
 2. Core API: service, SQLite and D1 stores, REST endpoints, tests ✅
-3. Web UI: embedded dashboard and mobile add screen, light and dark themes
+3. Web UI: embedded dashboard, light, dark and system themes ✅
 4. Discord: slash commands (`/add`, `/today`, `/month`, `/delete`, `/undo`) with forms and buttons
 5. Public v0.1: CSV export, budgets, release
 
