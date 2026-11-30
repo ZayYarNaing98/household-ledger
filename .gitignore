@@ -1,0 +1,12 @@
+# Secrets and local data
+.env
+data/
+
+# Build output
+bin/
+
+# Editors and OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
