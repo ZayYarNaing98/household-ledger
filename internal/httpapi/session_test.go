@@ -4,12 +4,18 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
+	"log/slog"
 	"net/http"
 	"net/http/cookiejar"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
+	"github.com/ZayYarNaing98/household-ledger/internal/httpapi"
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
+	"github.com/ZayYarNaing98/household-ledger/internal/store"
+	"github.com/ZayYarNaing98/household-ledger/internal/store/sqlite"
 )
 
 // browser is an HTTP client that keeps cookies, like a browser tab.
@@ -144,5 +150,29 @@ func TestChangePasswordOverHTTP(t *testing.T) {
 	// This browser got a fresh cookie and stays signed in.
 	if status := get(t, b, f.srv.URL+"/api/v1/me"); status != http.StatusOK {
 		t.Fatalf("after change: %d", status)
+	}
+}
+
+// Discord's servers POST without browser headers; the cross-site check
+// must let that through to the Discord handler.
+func TestDiscordWebhookReachable(t *testing.T) {
+	db, err := sqlite.Open(":memory:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	svc := ledger.NewService(store.New(db))
+	called := false
+	discord := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { called = true })
+	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{Discord: discord}))
+	defer srv.Close()
+
+	resp, err := http.Post(srv.URL+"/webhooks/discord", "application/json", strings.NewReader(`{"type":1}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if !called || resp.StatusCode != http.StatusOK {
+		t.Fatalf("called=%v status=%d", called, resp.StatusCode)
 	}
 }

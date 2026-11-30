@@ -14,6 +14,8 @@ import (
 	_ "time/tzdata" // embed timezone data so household timezones work in minimal containers
 
 	"github.com/ZayYarNaing98/household-ledger/internal/app"
+	"github.com/ZayYarNaing98/household-ledger/internal/chatops"
+	"github.com/ZayYarNaing98/household-ledger/internal/chatops/discord"
 	"github.com/ZayYarNaing98/household-ledger/internal/config"
 	"github.com/ZayYarNaing98/household-ledger/internal/httpapi"
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
@@ -58,9 +60,18 @@ func run() error {
 	}
 
 	svc := ledger.NewService(store.New(db))
+	opts := httpapi.Options{UI: web.FS, ClientIPHeader: cfg.ClientIPHeader}
+	if cfg.DiscordPublicKey != "" {
+		h, err := discord.NewHandler(chatops.New(svc), cfg.DiscordPublicKey, log)
+		if err != nil {
+			return err
+		}
+		opts.Discord = h
+		log.Info("discord interactions enabled", "path", "/webhooks/discord")
+	}
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(svc, log, httpapi.Options{UI: web.FS, ClientIPHeader: cfg.ClientIPHeader}),
+		Handler:           httpapi.New(svc, log, opts),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,

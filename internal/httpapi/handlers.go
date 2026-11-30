@@ -166,3 +166,24 @@ func (s *Server) categoryTotals(w http.ResponseWriter, r *http.Request, actor le
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"categories": totals})
 }
+
+// POST /api/v1/discord/link-code → a one-time code to type in Discord.
+func (s *Server) discordLinkCode(w http.ResponseWriter, r *http.Request, actor ledger.Member) {
+	code, expires, err := s.svc.NewDiscordLinkCode(r.Context(), actor)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"code": code, "expires_at": expires, "command": "/link code:" + code,
+	})
+}
+
+// DELETE /api/v1/discord/link → disconnects the caller's Discord account.
+func (s *Server) discordUnlink(w http.ResponseWriter, r *http.Request, actor ledger.Member) {
+	if err := s.svc.UnlinkDiscord(r.Context(), actor); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}

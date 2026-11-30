@@ -2,7 +2,7 @@
 
 A small, open-source app for recording a family's daily income and expenses. A Go HTTP server stores data in [Cloudflare D1](https://developers.cloudflare.com/d1/) (or a local SQLite file) and exposes a JSON API for the web UI and chat commands.
 
-Status: early. The web UI, the REST API, the D1 and SQLite stores and the admin CLI work. Discord commands are next (see [Roadmap](#roadmap)).
+Status: early but usable: web UI with sign-in, Discord commands, REST API, D1 and SQLite storage, and an admin CLI (see [Roadmap](#roadmap)).
 
 ## Features
 
@@ -12,6 +12,7 @@ Status: early. The web UI, the REST API, the D1 and SQLite stores and the admin 
 - Soft delete with restore and undo
 - Amounts stored as integers in the smallest currency unit, so sums never round
 - "Today" follows each household's timezone
+- Discord slash commands: `/add` (options or a form), `/today`, `/month`, `/delete` with confirm and undo, `/undo`
 
 ## Quick start
 
@@ -42,6 +43,10 @@ curl -s "localhost:8080/api/v1/summary?period=month" -H "Authorization: Bearer $
 
 Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `go run ./cmd/hlctl set-password -username sam`.
 
+## Discord
+
+Members link their Discord account once (web app → account → **Link Discord**, then `/link code:...` in Discord) and can then add, check and delete entries from chat. Setup takes about 10 minutes: [docs/discord.md](docs/discord.md).
+
 ## Hosting for free with Cloudflare
 
 Run the app on a machine you already have, keep the data in Cloudflare D1, and publish it at your own hostname through a Cloudflare Tunnel, all on free plans. `docker compose up -d` starts the app and the tunnel together. Step-by-step guide: [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
@@ -58,6 +63,9 @@ To only switch local development to D1: set `STORE=d1` and the three `CF_` value
 | POST | `/api/v1/login` | `{"username", "password"}` → sets the session cookie |
 | POST | `/api/v1/logout` | ends this browser's session |
 | POST | `/api/v1/password` | `{"current_password", "new_password"}`; signs out other devices |
+| POST | `/api/v1/discord/link-code` | one-time code for `/link` in Discord (10 minutes) |
+| DELETE | `/api/v1/discord/link` | unlink your Discord account |
+| POST | `/webhooks/discord` | Discord Interactions endpoint (signed by Discord) |
 | GET | `/api/v1/me` | you, your household and its members |
 | GET, POST | `/api/v1/categories` | list or create categories |
 | GET | `/api/v1/transactions?month=2026-11&kind=expense&category_id=&member_id=&limit=` | list, newest first |
@@ -85,12 +93,15 @@ Errors always look like `{"error": {"code": "validation", "message": "amount: mu
 
 ```text
 cmd/server         HTTP server
-cmd/hlctl          admin CLI: init, add-member, set-password, migrate
+cmd/hlctl          admin CLI: init, add-member, set-password, discord-register, migrate
 internal/ledger    domain types and business rules (no HTTP or SQL)
 internal/store     SQL implementation of ledger.Store, migration runner
   sqlite/          local SQLite adapter (pure Go)
   d1/              Cloudflare D1 REST API adapter
 internal/httpapi   JSON handlers, auth and logging middleware
+internal/chatops   chat commands as platform-neutral actions and replies
+  discord/         Discord Interactions endpoint: signatures, commands, buttons, forms
+internal/money     parse "12.50" into minor units and format amounts
 internal/config    environment variables
 web/static         browser UI (HTML, CSS, JS), embedded with go:embed
 migrations         numbered .sql files, embedded in the binaries
@@ -112,7 +123,7 @@ make build   # bin/server and bin/hlctl
 2. Core API: service, SQLite and D1 stores, REST endpoints, tests ✅
 3. Web UI: embedded dashboard, light, dark and system themes ✅
 4. Username and password sign-in, free hosting guide ✅
-5. Discord: slash commands (`/add`, `/today`, `/month`, `/delete`, `/undo`) with forms and buttons
+5. Discord: slash commands (`/add`, `/today`, `/month`, `/delete`, `/undo`, `/link`) with forms and buttons ✅
 6. Public v0.1: CSV export, budgets, release
 
 ## Contributing

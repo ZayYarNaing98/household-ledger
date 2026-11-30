@@ -134,25 +134,46 @@
   </div>
 
   <dialog id="account-dialog" class="card dialog" aria-labelledby="account-title">
-    <form id="password-form" class="stack">
-      <h2 id="account-title">Change password</h2>
-      <p class="muted small">You will stay signed in here and be signed out on other devices.</p>
-      <input type="text" id="account-username" autocomplete="username" hidden>
-      <label class="field">Current password
-        <input id="current-password" type="password" autocomplete="current-password" required>
-      </label>
-      <label class="field">New password (at least 10 characters)
-        <input id="new-password" type="password" autocomplete="new-password" minlength="10" required>
-      </label>
-      <label class="field">Repeat new password
-        <input id="repeat-password" type="password" autocomplete="new-password" minlength="10" required>
-      </label>
-      <p id="password-error" class="error" role="alert" hidden></p>
-      <div class="dialog-actions">
-        <button id="password-cancel" class="btn btn-outline" type="button">Cancel</button>
-        <button class="btn btn-strong" type="submit">Change password</button>
+    <div class="stack">
+      <div class="row-between">
+        <h2 id="account-title">Account</h2>
+        <button id="account-close" class="btn btn-ghost" type="button">Close</button>
       </div>
-    </form>
+
+      <section class="stack" aria-labelledby="discord-title">
+        <h3 id="discord-title">Discord</h3>
+        <p id="discord-status" class="muted small"></p>
+        <div id="discord-code-box" class="code-box" hidden>
+          <p class="small">In your household's Discord server, type:</p>
+          <p><code id="discord-command" class="code-big"></code></p>
+          <p id="discord-expiry" class="muted small"></p>
+        </div>
+        <p id="discord-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions start">
+          <button id="discord-link-btn" class="btn btn-outline" type="button">Link Discord</button>
+          <button id="discord-unlink-btn" class="btn btn-ghost" type="button" hidden>Unlink</button>
+        </div>
+      </section>
+
+      <form id="password-form" class="stack" hidden>
+        <h3>Change password</h3>
+        <p class="muted small">You will stay signed in here and be signed out on other devices.</p>
+        <input type="text" id="account-username" autocomplete="username" hidden>
+        <label class="field">Current password
+          <input id="current-password" type="password" autocomplete="current-password" required>
+        </label>
+        <label class="field">New password (at least 10 characters)
+          <input id="new-password" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <label class="field">Repeat new password
+          <input id="repeat-password" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <p id="password-error" class="error" role="alert" hidden></p>
+        <div class="dialog-actions">
+          <button class="btn btn-strong" type="submit">Change password</button>
+        </div>
+      </form>
+    </div>
   </dialog>
 
   <div id="toast" class="toast" role="status" hidden>

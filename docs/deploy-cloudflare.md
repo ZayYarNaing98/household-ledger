@@ -75,6 +75,10 @@ docker compose up -d
 docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam
 ```
 
+## Discord
+
+To use the Discord commands, follow [discord.md](discord.md) and set the Interactions Endpoint URL to `https://ledger.<your-domain>/webhooks/discord`.
+
 ## Updating
 
 ```sh

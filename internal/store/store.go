@@ -119,6 +119,61 @@ func (s *Store) SetCredentials(ctx context.Context, memberID, username, password
 	return nil
 }
 
+func (s *Store) SetDiscordID(ctx context.Context, memberID, discordID string) error {
+	if discordID != "" {
+		taken, err := s.db.Query(ctx, `SELECT id FROM members WHERE discord_id = ? AND id <> ?`, discordID, memberID)
+		if err != nil {
+			return err
+		}
+		if len(taken) > 0 {
+			return ledger.ErrDiscordTaken
+		}
+	}
+	n, err := s.db.Exec(ctx, `UPDATE members SET discord_id = NULLIF(?, '') WHERE id = ?`, discordID, memberID)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ledger.ErrDiscordTaken
+		}
+		return err
+	}
+	if n == 0 {
+		return ledger.ErrNotFound
+	}
+	return nil
+}
+
+// ---- Discord link codes -----------------------------------------------------
+
+func (s *Store) ReplaceLinkCode(ctx context.Context, codeHash, memberID string, expires time.Time) error {
+	if _, err := s.db.Exec(ctx, `DELETE FROM discord_link_codes WHERE member_id = ?`, memberID); err != nil {
+		return err
+	}
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO discord_link_codes (code_hash, member_id, expires_at) VALUES (?, ?, ?)`,
+		codeHash, memberID, formatTime(expires))
+	return err
+}
+
+func (s *Store) TakeLinkCode(ctx context.Context, codeHash string, now time.Time) (string, error) {
+	rows, err := s.db.Query(ctx,
+		`SELECT member_id FROM discord_link_codes WHERE code_hash = ? AND expires_at > ?`, codeHash, formatTime(now))
+	if err != nil {
+		return "", err
+	}
+	if len(rows) == 0 {
+		return "", ledger.ErrNotFound
+	}
+	// Delete by hash; if a parallel request already took it, n is 0 and this one loses.
+	n, err := s.db.Exec(ctx, `DELETE FROM discord_link_codes WHERE code_hash = ?`, codeHash)
+	if err != nil {
+		return "", err
+	}
+	if n == 0 {
+		return "", ledger.ErrNotFound
+	}
+	return rows[0].String("member_id"), nil
+}
+
 // ---- Sessions ---------------------------------------------------------------
 
 func (s *Store) CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error {
