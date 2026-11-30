@@ -1,0 +1,30 @@
+# Run Household Ledger on your own machine and publish it through a
+# Cloudflare Tunnel, with data in Cloudflare D1. See docs/deploy-cloudflare.md.
+#
+#   cp .env.example .env    # set STORE=d1, CF_* values and TUNNEL_TOKEN
+#   docker compose up -d
+#
+# No port is opened on your machine or router: cloudflared makes an outbound
+# connection to Cloudflare, and Cloudflare forwards your hostname through it.
+
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      # Behind the tunnel, Cloudflare puts the visitor's IP in this header.
+      # Used to limit failed sign-ins per visitor.
+      CLIENT_IP_HEADER: CF-Connecting-IP
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/hlctl", "help"]
+      interval: 1m
+
+  tunnel:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN:?set TUNNEL_TOKEN in .env}
+    depends_on:
+      - app

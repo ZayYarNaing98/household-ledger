@@ -17,6 +17,8 @@ var (
 	ErrForbidden = errors.New("forbidden")
 	// ErrUnauthorized means no valid credentials were given.
 	ErrUnauthorized = errors.New("unauthorized")
+	// ErrUsernameTaken means another member already uses the username.
+	ErrUsernameTaken = errors.New("username taken")
 )
 
 // ValidationError reports bad input for one field.

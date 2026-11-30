@@ -18,6 +18,7 @@ import (
 	"github.com/ZayYarNaing98/household-ledger/internal/httpapi"
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
+	"github.com/ZayYarNaing98/household-ledger/web"
 )
 
 func main() {
@@ -59,7 +60,7 @@ func run() error {
 	svc := ledger.NewService(store.New(db))
 	srv := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(svc, log),
+		Handler:           httpapi.New(svc, log, httpapi.Options{UI: web.FS, ClientIPHeader: cfg.ClientIPHeader}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      30 * time.Second,
@@ -68,7 +69,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("listening", "addr", srv.Addr, "store", cfg.Store)
+		log.Info("listening", "url", "http://localhost:"+cfg.Port, "store", cfg.Store)
 		errCh <- srv.ListenAndServe()
 	}()
 

@@ -15,6 +15,7 @@ import (
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
 	"github.com/ZayYarNaing98/household-ledger/internal/store/sqlite"
 	"github.com/ZayYarNaing98/household-ledger/migrations"
+	"github.com/ZayYarNaing98/household-ledger/web"
 )
 
 type fixture struct {
@@ -33,7 +34,7 @@ func newFixture(t *testing.T) *fixture {
 		t.Fatal(err)
 	}
 	svc := ledger.NewService(store.New(db))
-	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil))))
+	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{UI: web.FS}))
 	t.Cleanup(srv.Close)
 	return &fixture{srv: srv, svc: svc}
 }
@@ -200,5 +201,36 @@ func TestValidationErrorShape(t *testing.T) {
 	status = f.call(t, "POST", "/api/v1/transactions", token, map[string]any{"amount": 1, "category_id": food, "colour": "red"}, &body)
 	if status != http.StatusBadRequest || body.Error.Field != "body" {
 		t.Fatalf("unknown field: status %d, body %+v", status, body)
+	}
+}
+
+func TestServesUI(t *testing.T) {
+	f := newFixture(t)
+	resp, err := http.Get(f.srv.URL + "/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	body, _ := io.ReadAll(resp.Body)
+	if resp.StatusCode != 200 || !bytes.Contains(body, []byte("<title>Household Ledger</title>")) {
+		t.Fatalf("GET /: status %d", resp.StatusCode)
+	}
+	if csp := resp.Header.Get("Content-Security-Policy"); csp == "" {
+		t.Error("missing Content-Security-Policy")
+	}
+	for _, path := range []string{"/app.js", "/app.css", "/icon.svg"} {
+		r, err := http.Get(f.srv.URL + path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Body.Close()
+		if r.StatusCode != 200 {
+			t.Errorf("GET %s: status %d", path, r.StatusCode)
+		}
+	}
+	// Unknown API paths stay JSON, not the UI.
+	var body2 struct{ Error struct{ Code string } }
+	if status := f.call(t, "GET", "/api/v1/nope", "", nil, &body2); status != 404 || body2.Error.Code != "not_found" {
+		t.Errorf("unknown api path: status %d, %+v", status, body2)
 	}
 }

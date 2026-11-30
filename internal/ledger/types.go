@@ -58,6 +58,7 @@ type Member struct {
 	HouseholdID string    `json:"household_id"`
 	Name        string    `json:"name"`
 	Role        Role      `json:"role"`
+	Username    string    `json:"username,omitempty"` // empty when the member has no password login
 	DiscordID   string    `json:"discord_id,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 }
