@@ -210,6 +210,9 @@ func TestUndoRemovesLatestEntered(t *testing.T) {
 	if _, err := svc.Undo(ctx, admin); !errors.Is(err, ledger.ErrNotFound) {
 		t.Fatalf("undo with nothing: %v", err)
 	}
+	// Each entry must be recorded at a later moment, as in real use.
+	clock := time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC)
+	svc.SetClock(func() time.Time { clock = clock.Add(time.Second); return clock })
 	first, _ := svc.AddTransaction(ctx, admin, ledger.NewTransaction{Amount: 100, CategoryID: food, OccurredOn: "2026-11-30"})
 	// Entered later but dated earlier: undo must still pick this one.
 	second, _ := svc.AddTransaction(ctx, admin, ledger.NewTransaction{Amount: 200, CategoryID: food, OccurredOn: "2026-11-01"})

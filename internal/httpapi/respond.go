@@ -47,7 +47,7 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, ledger.ErrForbidden):
 		writeError(w, http.StatusForbidden, "forbidden", "you can only change your own entries")
 	case errors.Is(err, ledger.ErrUnauthorized):
-		writeError(w, http.StatusUnauthorized, "unauthorized", "missing or invalid API token")
+		writeError(w, http.StatusUnauthorized, "unauthorized", "sign in required")
 	default:
 		s.log.ErrorContext(r.Context(), "request failed", "method", r.Method, "path", r.URL.Path, "err", err)
 		writeError(w, http.StatusInternalServerError, "internal", "something went wrong")

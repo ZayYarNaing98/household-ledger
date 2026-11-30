@@ -51,7 +51,14 @@ func (s *Store) GetHousehold(ctx context.Context, id string) (ledger.Household, 
 
 // ---- Members ----------------------------------------------------------------
 
-const memberCols = `id, household_id, name, role, COALESCE(discord_id, '') AS discord_id, created_at`
+// memberColsOf lists member columns, prefixed for joins ("m.").
+func memberColsOf(p string) string {
+	return p + `id AS id, ` + p + `household_id AS household_id, ` + p + `name AS name, ` + p + `role AS role, ` +
+		`COALESCE(` + p + `username, '') AS username, COALESCE(` + p + `discord_id, '') AS discord_id, ` +
+		p + `created_at AS created_at`
+}
+
+var memberCols = memberColsOf("")
 
 func (s *Store) CreateMember(ctx context.Context, m ledger.Member, tokenHash string) error {
 	_, err := s.db.Exec(ctx,
@@ -67,6 +74,79 @@ func (s *Store) MemberByTokenHash(ctx context.Context, tokenHash string) (ledger
 
 func (s *Store) MemberByDiscordID(ctx context.Context, discordID string) (ledger.Member, error) {
 	return s.oneMember(ctx, `SELECT `+memberCols+` FROM members WHERE discord_id = ?`, discordID)
+}
+
+func (s *Store) GetMember(ctx context.Context, id string) (ledger.Member, error) {
+	return s.oneMember(ctx, `SELECT `+memberCols+` FROM members WHERE id = ?`, id)
+}
+
+func (s *Store) MemberByUsername(ctx context.Context, username string) (ledger.Member, string, error) {
+	if username == "" {
+		return ledger.Member{}, "", ledger.ErrNotFound
+	}
+	rows, err := s.db.Query(ctx,
+		`SELECT `+memberCols+`, COALESCE(password_hash, '') AS password_hash FROM members WHERE username = ?`, username)
+	if err != nil {
+		return ledger.Member{}, "", err
+	}
+	if len(rows) == 0 || rows[0].String("password_hash") == "" {
+		return ledger.Member{}, "", ledger.ErrNotFound
+	}
+	m, err := scanMember(rows[0])
+	return m, rows[0].String("password_hash"), err
+}
+
+func (s *Store) SetCredentials(ctx context.Context, memberID, username, passwordHash string) error {
+	taken, err := s.db.Query(ctx, `SELECT id FROM members WHERE username = ? AND id <> ?`, username, memberID)
+	if err != nil {
+		return err
+	}
+	if len(taken) > 0 {
+		return ledger.ErrUsernameTaken
+	}
+	n, err := s.db.Exec(ctx, `UPDATE members SET username = ?, password_hash = ? WHERE id = ?`,
+		username, passwordHash, memberID)
+	if err != nil {
+		// Two people choosing the same name at the same moment.
+		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+			return ledger.ErrUsernameTaken
+		}
+		return err
+	}
+	if n == 0 {
+		return ledger.ErrNotFound
+	}
+	return nil
+}
+
+// ---- Sessions ---------------------------------------------------------------
+
+func (s *Store) CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error {
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO sessions (token_hash, member_id, created_at, expires_at) VALUES (?, ?, ?, ?)`,
+		tokenHash, memberID, formatTime(created), formatTime(expires))
+	return err
+}
+
+func (s *Store) MemberBySession(ctx context.Context, tokenHash string, now time.Time) (ledger.Member, error) {
+	return s.oneMember(ctx,
+		`SELECT `+memberColsOf("m.")+` FROM sessions s JOIN members m ON m.id = s.member_id
+		 WHERE s.token_hash = ? AND s.expires_at > ?`, tokenHash, formatTime(now))
+}
+
+func (s *Store) DeleteSession(ctx context.Context, tokenHash string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE token_hash = ?`, tokenHash)
+	return err
+}
+
+func (s *Store) DeleteMemberSessions(ctx context.Context, memberID string) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE member_id = ?`, memberID)
+	return err
+}
+
+func (s *Store) DeleteExpiredSessions(ctx context.Context, now time.Time) error {
+	_, err := s.db.Exec(ctx, `DELETE FROM sessions WHERE expires_at <= ?`, formatTime(now))
+	return err
 }
 
 func (s *Store) ListMembers(ctx context.Context, householdID string) ([]ledger.Member, error) {
@@ -86,11 +166,13 @@ func (s *Store) ListMembers(ctx context.Context, householdID string) ([]ledger.M
 	return out, nil
 }
 
-func (s *Store) oneMember(ctx context.Context, query string, arg string) (ledger.Member, error) {
-	if arg == "" {
+// oneMember runs a query for at most one member. The first argument is the
+// lookup key; an empty key matches nothing.
+func (s *Store) oneMember(ctx context.Context, query string, key string, more ...any) (ledger.Member, error) {
+	if key == "" {
 		return ledger.Member{}, ledger.ErrNotFound
 	}
-	rows, err := s.db.Query(ctx, query, arg)
+	rows, err := s.db.Query(ctx, query, append([]any{key}, more...)...)
 	if err != nil {
 		return ledger.Member{}, err
 	}
@@ -107,7 +189,8 @@ func scanMember(r Row) (ledger.Member, error) {
 	}
 	return ledger.Member{
 		ID: r.String("id"), HouseholdID: r.String("household_id"), Name: r.String("name"),
-		Role: ledger.Role(r.String("role")), DiscordID: r.String("discord_id"), CreatedAt: created,
+		Role: ledger.Role(r.String("role")), Username: r.String("username"), DiscordID: r.String("discord_id"),
+		CreatedAt: created,
 	}, nil
 }
 

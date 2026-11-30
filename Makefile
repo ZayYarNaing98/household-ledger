@@ -6,8 +6,11 @@ endif
 
 .PHONY: dev test lint build migrate init docker clean
 
+# Build then run (instead of `go run`): `go run` exits with status 1 on
+# Ctrl+C, which makes make print an error after a clean shutdown.
 dev: ## run the API on :8080 (SQLite by default)
-	go run ./cmd/server
+	@CGO_ENABLED=0 go build -o bin/server ./cmd/server
+	./bin/server
 
 test: ## run all tests with the race detector
 	go test -race ./...
