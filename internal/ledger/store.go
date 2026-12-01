@@ -30,6 +30,15 @@ type Store interface {
 	// ErrUsernameTaken if another member already has the username.
 	SetCredentials(ctx context.Context, memberID, username, passwordHash string) error
 	ListMembers(ctx context.Context, householdID string) ([]Member, error)
+	// SetDiscordID links (or with "" unlinks) a Discord account. It returns
+	// ErrDiscordTaken if another member already has that Discord account.
+	SetDiscordID(ctx context.Context, memberID, discordID string) error
+
+	// ReplaceLinkCode stores a member's Discord link code, dropping older ones.
+	ReplaceLinkCode(ctx context.Context, codeHash, memberID string, expires time.Time) error
+	// TakeLinkCode returns the member for an unexpired code and deletes it,
+	// or ErrNotFound.
+	TakeLinkCode(ctx context.Context, codeHash string, now time.Time) (memberID string, err error)
 
 	// Sessions are stored by the SHA-256 of their token.
 	CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error

@@ -18,6 +18,8 @@ type Options struct {
 	// ClientIPHeader names a header holding the visitor's IP when behind a
 	// proxy, e.g. "CF-Connecting-IP" for Cloudflare. Empty uses the TCP peer.
 	ClientIPHeader string
+	// Discord, if not nil, handles POST /webhooks/discord.
+	Discord http.Handler
 }
 
 // Server holds the API's dependencies.
@@ -61,6 +63,13 @@ func New(svc *ledger.Service, log *slog.Logger, opts Options) http.Handler {
 
 	mux.HandleFunc("GET /api/v1/summary", s.authed(s.summary))
 	mux.HandleFunc("GET /api/v1/summary/categories", s.authed(s.categoryTotals))
+
+	mux.HandleFunc("POST /api/v1/discord/link-code", s.authed(s.discordLinkCode))
+	mux.HandleFunc("DELETE /api/v1/discord/link", s.authed(s.discordUnlink))
+	if opts.Discord != nil {
+		// Discord's servers call this; it checks Discord's signature itself.
+		mux.Handle("POST /webhooks/discord", opts.Discord)
+	}
 
 	// Unknown /api paths get a JSON 404 rather than the mux's plain text.
 	mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
