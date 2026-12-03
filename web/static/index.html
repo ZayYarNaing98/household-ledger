@@ -75,8 +75,24 @@
         </div>
         <div class="month-nav">
           <button id="prev-month" class="btn-icon" type="button" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
-          <span id="month-label" class="month-label" aria-live="polite"></span>
+          <button id="month-btn" class="btn month-btn" type="button" aria-expanded="false" aria-controls="calendar" title="Open calendar">
+            <span id="month-label" class="month-label" aria-live="polite"></span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+          </button>
           <button id="next-month" class="btn-icon" type="button" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button>
+          <div id="calendar" class="card calendar" role="group" aria-label="Calendar" hidden>
+            <div class="cal-jump">
+              <select id="cal-month" aria-label="Month"></select>
+              <select id="cal-year" aria-label="Year"></select>
+            </div>
+            <div id="cal-week" class="cal-grid cal-week" aria-hidden="true"></div>
+            <div id="cal-days" class="cal-grid"></div>
+            <div class="cal-foot">
+              <span class="cal-key"><i class="dot dot-income"></i>Income</span>
+              <span class="cal-key"><i class="dot dot-expense"></i>Expense</span>
+              <button id="cal-today" class="btn btn-ghost" type="button">Today</button>
+            </div>
+          </div>
         </div>
         <button id="theme-btn" class="btn btn-outline" type="button"></button>
         <button id="add-btn" class="btn btn-strong" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
@@ -108,11 +124,20 @@
         <section class="card entries" aria-label="Entries">
           <div class="entries-head">
             <h2 class="grow">Entries</h2>
+            <button id="day-clear" class="btn btn-outline" type="button" title="Show the whole month" hidden></button>
+            <div class="segmented" role="group" aria-label="View">
+              <button type="button" data-view="list" aria-pressed="true">List</button>
+              <button type="button" data-view="calendar" aria-pressed="false">Calendar</button>
+            </div>
             <div class="segmented" role="group" aria-label="Filter by type">
               <button type="button" data-filter="all" aria-pressed="true">All</button>
               <button type="button" data-filter="income" aria-pressed="false">Income</button>
               <button type="button" data-filter="expense" aria-pressed="false">Expense</button>
             </div>
+          </div>
+          <div id="month-view" class="month-view" hidden>
+            <div id="month-week" class="month-grid month-week" aria-hidden="true"></div>
+            <div id="month-days" class="month-grid"></div>
           </div>
           <div id="entries-list"></div>
         </section>
