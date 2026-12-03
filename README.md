@@ -15,16 +15,18 @@ Status: early but usable: web UI with sign-in, REST API, PostgreSQL and SQLite s
 
 ## Quick start
 
-Requires Go 1.27 or later. No C compiler is needed.
+Requires Docker with Compose, and `make`.
 
 ```sh
 git clone https://github.com/ZayYarNaing98/household-ledger.git
 cd household-ledger
-cp .env.example .env
+cp .env.example .env               # then set POSTGRES_PASSWORD in .env
 
-make init NAME=Home ADMIN=Alex     # creates ./data/ledger.db and asks for Alex's password
-make dev                           # open http://localhost:8080 and sign in as "alex"
+make init NAME=Home ADMIN=Alex     # creates the database and asks for Alex's password
+make up                            # open http://localhost:8080 and sign in as "alex"
 ```
+
+`make up` is an on/off switch: run it again to stop the app and PostgreSQL. The data is kept. After changing code, run it twice to rebuild and restart.
 
 The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
 
@@ -40,13 +42,13 @@ curl -s localhost:8080/api/v1/transactions -H "Authorization: Bearer $TOKEN" \
 curl -s "localhost:8080/api/v1/summary?period=month" -H "Authorization: Bearer $TOKEN"
 ```
 
-Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `go run ./cmd/hlctl set-password -username sam`.
+Add another person: `docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `docker compose run --rm -it --entrypoint hlctl app set-password -username sam`.
 
 ## Hosting
 
-`make up` runs the app and its PostgreSQL database in Docker on your own machine, at `http://localhost:8080`, and `make down` stops them. The data is kept. Setup, access from other devices, HTTPS and backups: [docs/deploy.md](docs/deploy.md).
+The same setup can run on any machine that stays on. Access from other devices, HTTPS and backups: [docs/deploy.md](docs/deploy.md).
 
-To use PostgreSQL in local development: set `STORE=postgres` and `DATABASE_URL` in `.env`, then `make init` and `make dev`.
+To run without Docker, use Go 1.27 or later: `go run ./cmd/hlctl init -name Home -admin Alex`, then `go run ./cmd/server`. This uses a SQLite file, `./data/ledger.db`, unless `STORE=postgres` and `DATABASE_URL` are set in the environment.
 
 ## API
 
