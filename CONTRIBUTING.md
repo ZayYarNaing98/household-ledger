@@ -5,10 +5,10 @@ Thanks for helping. This project is also a place to learn Go, so questions in is
 ## Run it locally
 
 ```sh
-cp .env.example .env
+cp .env.example .env              # then set POSTGRES_PASSWORD in .env
 make init NAME=Home ADMIN=You     # asks for a password
-make dev
-make test
+make up                           # starts the app; run it again to stop
+make test                         # needs Go
 ```
 
 ## Before you open a pull request

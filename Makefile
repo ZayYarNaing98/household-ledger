@@ -4,13 +4,18 @@ include .env
 export
 endif
 
-.PHONY: dev test lint build migrate init docker clean
+.PHONY: up test lint build migrate init docker clean
 
-# Build then run (instead of `go run`): `go run` exits with status 1 on
-# Ctrl+C, which makes make print an error after a clean shutdown.
-dev: ## run the API on :8080 (SQLite by default)
-	@CGO_ENABLED=0 go build -o bin/server ./cmd/server
-	./bin/server
+# make mangles # and $ in values from .env, so let compose read the password
+# from .env itself.
+COMPOSE = env -u POSTGRES_PASSWORD docker compose
+
+up: ## start the app and PostgreSQL in Docker, or stop them if the app is running
+	@if [ -n "$$($(COMPOSE) ps -q app)" ]; then \
+		$(COMPOSE) down && echo "Stopped. Your data is kept. Run 'make up' to start again."; \
+	else \
+		$(COMPOSE) up -d --build && echo "Running at http://localhost:$(or $(PORT),8080). Run 'make up' again to stop."; \
+	fi
 
 test: ## run all tests with the race detector
 	go test -race ./...
@@ -23,11 +28,11 @@ build: ## build both binaries into ./bin
 	CGO_ENABLED=0 go build -o bin/server ./cmd/server
 	CGO_ENABLED=0 go build -o bin/hlctl ./cmd/hlctl
 
-migrate: ## apply migrations to the configured store (SQLite or PostgreSQL)
-	go run ./cmd/hlctl migrate
+migrate: ## apply migrations to the Docker PostgreSQL (the app also does this on start)
+	$(COMPOSE) run --rm --build --entrypoint hlctl app migrate
 
 init: ## create a household: make init NAME=Home ADMIN=Alex
-	go run ./cmd/hlctl init -name "$(NAME)" -admin "$(ADMIN)"
+	$(COMPOSE) run --rm --build --entrypoint hlctl app init -name "$(NAME)" -admin "$(ADMIN)"
 
 docker: ## build the container image
 	docker build -t household-ledger .

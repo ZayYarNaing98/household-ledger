@@ -1,9 +1,9 @@
 # Run Household Ledger and PostgreSQL on your own machine. See docs/deploy.md.
 #
 #   cp .env.example .env    # set POSTGRES_PASSWORD
-#   docker compose up -d    # open http://localhost:8080
+#   make up                 # start; run it again to stop. The data is kept.
 #
-# For development without Docker, use `make dev`.
+# Then open http://localhost:8080.
 
 services:
   app:

@@ -54,6 +54,14 @@ location / {
 }
 ```
 
+## Starting and stopping
+
+```sh
+make up      # start, or stop if it is running
+```
+
+Stopping keeps the data. In scripts, use `docker compose up -d --build` and `docker compose down`, which always do the same thing.
+
 ## Updating
 
 ```sh
