@@ -29,7 +29,7 @@ Choose **Create an account** on the sign-in page. Each new account gets its own 
 
 `make down` stops the app and PostgreSQL and keeps the data. After changing code, run `make up` again to rebuild and restart.
 
-The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
+The web UI shows monthly totals, entries by day, a full calendar, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
 
 Scripts can use the same API by signing in and keeping the session cookie:
 

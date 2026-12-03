@@ -101,9 +101,38 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 
 /* Top bar */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
-.topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding-block: 16px; }
-.month-nav { display: flex; align-items: center; gap: 4px; }
-.month-label { min-width: 150px; text-align: center; font-weight: 600; }
+.topbar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 8px; padding-block: 16px; }
+.month-nav { display: flex; align-items: center; gap: 4px; position: relative; }
+.month-btn { padding: 0 4px; gap: 0; }
+.month-btn:hover { background: var(--muted); }
+
+/* Calendar */
+.calendar {
+  position: absolute; z-index: 10; top: calc(100% + 8px); left: 50%; transform: translateX(-50%);
+  width: 324px; max-width: calc(100vw - 32px); padding: 14px; box-shadow: 0 12px 32px rgba(0, 0, 0, .18);
+}
+.cal-jump { display: flex; gap: 8px; margin-bottom: 10px; }
+.cal-jump select {
+  flex: 1; min-width: 0; height: 40px; padding: 0 8px; border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); font: inherit; font-size: 14px;
+}
+.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 2px; }
+.cal-week { text-align: center; font-size: 12px; color: var(--text-3); margin-bottom: 4px; }
+.cal-day {
+  height: 42px; border: 1px solid transparent; border-radius: 10px; background: none; color: var(--text); cursor: pointer;
+  font: inherit; font-size: 14px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
+}
+.cal-day:hover { background: var(--muted); }
+.cal-day[aria-current="date"] { border-color: var(--text-3); font-weight: 700; }
+.cal-day[aria-pressed="true"] { background: var(--strong); color: var(--on-strong); }
+.cal-dots { display: flex; gap: 3px; height: 6px; }
+.dot { width: 6px; height: 6px; border-radius: 50%; }
+.dot-income { background: var(--income); }
+.dot-expense { background: var(--expense); }
+.cal-foot { display: flex; align-items: center; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--text-3); }
+.cal-key { display: inline-flex; align-items: center; gap: 5px; }
+.cal-foot .btn { margin-left: auto; height: 36px; }
+.month-label { min-width: 132px; text-align: center; font-weight: 600; }
 
 /* Content */
 .content { display: flex; flex-direction: column; gap: 24px; padding-block: 28px 48px; }
@@ -126,6 +155,28 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .segmented button { height: 38px; padding: 0 14px; border: none; border-radius: 8px; background: transparent; font: 500 14px Inter, system-ui, sans-serif; color: var(--text-2); cursor: pointer; }
 .segmented button[aria-pressed="true"] { background: var(--seg-on); color: var(--text); font-weight: 600; box-shadow: var(--shadow); }
 
+/* Full calendar: the entries card takes the whole row. */
+.entries.wide { flex-basis: 100%; }
+.month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; }
+.month-view { background: var(--divider); border-bottom: 1px solid var(--divider); }
+.month-week span { padding: 8px 10px; background: var(--surface-2); font-size: 13px; font-weight: 600; color: var(--text-2); }
+#month-days { margin-top: 1px; }
+.month-blank { background: var(--surface-2); }
+.month-day {
+  min-height: 112px; min-width: 0; padding: 6px; border: none; background: var(--surface); color: var(--text); cursor: pointer;
+  font: inherit; text-align: left; display: flex; flex-direction: column; align-items: stretch; gap: 3px;
+}
+.month-day:hover { background: var(--surface-2); }
+.month-day:focus-visible { outline-offset: -2px; }
+.month-day[aria-pressed="true"] { box-shadow: inset 0 0 0 2px var(--strong); }
+.month-num { width: 26px; height: 26px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 600; }
+.month-day[aria-current="date"] .month-num { background: var(--strong); color: var(--on-strong); }
+.month-entry { display: flex; gap: 6px; padding: 2px 6px; border-radius: 5px; background: var(--muted); font-size: 12px; white-space: nowrap; }
+.month-entry span:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.month-entry span:last-child { font-weight: 600; font-variant-numeric: tabular-nums; }
+.month-more { padding-left: 6px; font-size: 12px; color: var(--text-3); }
+.month-dots { display: none; gap: 3px; height: 6px; justify-content: center; }
+
 .day-head { display: flex; justify-content: space-between; padding: 10px 22px; background: var(--surface-2); border-bottom: 1px solid var(--divider); font-size: 13px; font-weight: 600; color: var(--text-2); }
 .entry { display: flex; align-items: center; gap: 14px; padding: 12px 14px 12px 22px; border-bottom: 1px solid var(--divider); }
 .entry-icon { width: 40px; height: 40px; border-radius: 10px; background: var(--muted); display: flex; align-items: center; justify-content: center; font-family: "Space Grotesk", Inter, sans-serif; font-weight: 700; color: var(--text-2); flex-shrink: 0; }
@@ -133,7 +184,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .entry-title { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .entry-sub { font-size: 13px; color: var(--text-3); }
 .badge { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--border); font-size: 12px; color: var(--text-2); }
-.entry-amount { min-width: 104px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+.entry-amount { flex-shrink: 0; white-space: nowrap; min-width: 104px; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .entry-delete { width: 40px; height: 40px; border: none; border-radius: 10px; background: none; color: var(--text-3); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; }
 .entry-delete:hover { color: var(--danger); background: var(--muted); }
 .entry-delete-spacer { width: 40px; flex-shrink: 0; }
@@ -178,4 +229,9 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   .entry { padding-left: 16px; gap: 10px; }
   .entry-amount { min-width: 0; }
   .day-head, .entries-head { padding-inline: 16px; }
+  /* Too narrow for text: show dots, and the picked day's entries below. */
+  .month-week span { padding: 6px 0; text-align: center; font-size: 12px; }
+  .month-day { min-height: 54px; align-items: center; padding: 6px 2px; }
+  .month-entry, .month-more { display: none; }
+  .month-dots { display: flex; }
 }

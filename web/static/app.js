@@ -6,6 +6,7 @@
 'use strict';
 
 const THEME_KEY = 'hl-theme';
+const VIEW_KEY = 'hl-view';
 
 const $ = (sel) => document.querySelector(sel);
 
@@ -17,6 +18,8 @@ const state = {
   categoryById: new Map(),
   today: '',             // YYYY-MM-DD in the household's timezone
   month: '',             // YYYY-MM being viewed
+  day: '',               // YYYY-MM-DD picked in the calendar, or '' for the whole month
+  view: localStorage.getItem(VIEW_KEY) === 'calendar' ? 'calendar' : 'list',
   filter: 'all',         // all | income | expense
   addKind: 'expense',
   txs: [],
@@ -342,6 +345,8 @@ async function start() {
   setupMoney(state.household.currency);
   state.today = todayIn(state.household.timezone);
   state.month = state.today.slice(0, 7);
+  state.day = '';
+  closeCalendar();
 
   const { categories } = await api('/api/v1/categories');
   state.categories = categories;
@@ -371,11 +376,12 @@ async function refresh() {
     api(`/api/v1/summary?period=day&date=${state.today}`),
     api(`/api/v1/summary/categories?month=${m}&kind=expense`),
   ]);
+  if (m !== state.month) return; // another month was opened meanwhile
   state.txs = list.transactions;
 
   $('#month-label').textContent = monthLabel(m);
-  $('#next-month').disabled = m >= currentMonth;
   renderSummary(month, m === currentMonth ? day : null);
+  renderCalendar();
   renderEntries();
   renderCategoryTotals(totals.categories);
 }
@@ -397,10 +403,28 @@ function renderSummary(month, today) {
 
 function renderEntries() {
   const list = $('#entries-list');
-  const txs = state.txs.filter((t) => state.filter === 'all' || t.kind === state.filter);
+  const calendar = state.view === 'calendar';
+  for (const b of document.querySelectorAll('[data-view]')) {
+    b.setAttribute('aria-pressed', String(b.dataset.view === state.view));
+  }
+  $('.entries').classList.toggle('wide', calendar);
+  $('#month-view').hidden = !calendar;
+  if (calendar) renderMonthView();
+  const clear = $('#day-clear');
+  clear.hidden = !state.day;
+  clear.textContent = state.day ? `${dayLabel(state.day)} ✕` : '';
+  clear.setAttribute('aria-label', state.day ? `Showing ${dayLabel(state.day)}. Show the whole month` : '');
+
+  const inView = state.txs.filter((t) => !state.day || t.occurred_on === state.day);
+  const txs = inView.filter((t) => state.filter === 'all' || t.kind === state.filter);
+  if (calendar && !state.day) {
+    list.replaceChildren(h('p', { class: 'empty' }, 'Pick a day to see its entries.'));
+    return;
+  }
   if (txs.length === 0) {
     list.replaceChildren(h('p', { class: 'empty' },
-      state.txs.length === 0 ? 'No entries this month yet. Add one with Quick add.' : 'No entries match this filter.'));
+      inView.length > 0 ? 'No entries match this filter.'
+        : `No entries ${state.day ? 'on this day' : 'this month'} yet. Add one with Quick add.`));
     return;
   }
 
@@ -471,6 +495,178 @@ function renderCategoryOptions() {
   select.replaceChildren(...options);
 }
 
+// ---- Calendar --------------------------------------------------------------
+
+function showMonth(month) {
+  state.month = month;
+  showDay('');
+  refresh().catch(handleError);
+}
+
+// showDay limits the entries to one day of the current month; '' shows all.
+// Quick add follows, so a new entry lands on the day being viewed.
+function showDay(day) {
+  if (day || $('#add-date').value === state.day) $('#add-date').value = day || state.today;
+  state.day = day;
+}
+
+// The first day of the week where the visitor lives: 1 = Monday ... 7 = Sunday.
+function firstWeekday() {
+  const locale = new Intl.Locale(navigator.language);
+  return (locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 1;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+// weekdayNames starts at the visitor's first day of the week.
+function weekdayNames() {
+  const weekday = new Intl.DateTimeFormat(undefined, { weekday: 'short', timeZone: 'UTC' });
+  // 2024-01-01 was a Monday.
+  return Array.from({ length: 7 }, (_, i) =>
+    h('span', {}, weekday.format(utc(`2024-01-${pad(((firstWeekday() - 1 + i) % 7) + 1)}`))));
+}
+
+// monthDays lists the dates of the month being viewed.
+function monthDays() {
+  const [year, month] = state.month.split('-').map(Number);
+  return Array.from({ length: new Date(Date.UTC(year, month, 0)).getUTCDate() }, (_, i) => `${state.month}-${pad(i + 1)}`);
+}
+
+// leadingBlanks is how many cells come before the 1st in a week-aligned grid.
+const leadingBlanks = () => (utc(`${state.month}-01`).getUTCDay() - firstWeekday() + 7) % 7;
+
+// dayButton makes one calendar cell. attrs adds its class and click handler.
+function dayButton(day, txs, attrs, ...children) {
+  const name = new Intl.DateTimeFormat(undefined, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).format(utc(day));
+  return h('button', {
+    type: 'button',
+    'data-day': day,
+    'aria-label': `${name}, ${txs.length} ${txs.length === 1 ? 'entry' : 'entries'}`,
+    'aria-pressed': String(day === state.day),
+    'aria-current': day === state.today ? 'date' : null,
+    ...attrs,
+  }, ...children);
+}
+
+function kindDots(txs) {
+  return ['income', 'expense'].filter((kind) => txs.some((t) => t.kind === kind))
+    .map((kind) => h('i', { class: `dot dot-${kind}` }));
+}
+
+// shortAmount fits a calendar cell: "12.50", "250K". The list shows it in full.
+function shortAmount(minor) {
+  const value = minor / 10 ** state.digits;
+  return new Intl.NumberFormat(undefined, value >= 10_000
+    ? { notation: 'compact', maximumFractionDigits: 1 }
+    : { minimumFractionDigits: Number.isInteger(value) ? 0 : state.digits, maximumFractionDigits: state.digits }).format(value);
+}
+
+// renderMonthView draws the full calendar, with up to three entries per day.
+function renderMonthView() {
+  const shown = 3;
+  $('#month-week').replaceChildren(...weekdayNames());
+  const blanks = (n) => Array.from({ length: n }, () => h('div', { class: 'month-blank' }));
+  const days = monthDays();
+  const before = leadingBlanks();
+  $('#month-days').replaceChildren(
+    ...blanks(before),
+    ...days.map((day) => {
+      const txs = state.txs.filter((t) => t.occurred_on === day && (state.filter === 'all' || t.kind === state.filter));
+      // With one too many, "+1 more" would take the same space as the entry.
+      const visible = txs.length > shown + 1 ? txs.slice(0, shown) : txs;
+      return dayButton(day, txs, {
+        class: 'month-day',
+        onclick: () => {
+          showDay(day === state.day ? '' : day);
+          renderCalendar();
+          renderEntries();
+          $(`#month-days [data-day="${day}"]`).focus(); // the cell was redrawn
+        },
+      },
+      h('span', { class: 'month-num' }, Number(day.slice(8))),
+      ...visible.map((t) => {
+        const income = t.kind === 'income';
+        return h('span', { class: 'month-entry' },
+          h('span', {}, t.note || state.categoryById.get(t.category_id)?.name || 'Unknown'),
+          h('span', { class: income ? 'c-income' : 'c-expense' }, (income ? '+' : '−') + shortAmount(t.amount)));
+      }),
+      visible.length < txs.length && h('span', { class: 'month-more' }, `+${txs.length - visible.length} more`),
+      h('span', { class: 'month-dots' }, ...kindDots(txs)));
+    }),
+    ...blanks((7 - ((before + days.length) % 7)) % 7));
+}
+
+function renderCalendar() {
+  const [year, month] = state.month.split('-').map(Number);
+  const currentYear = Number(state.today.slice(0, 4));
+
+  const monthName = new Intl.DateTimeFormat(undefined, { month: 'long', timeZone: 'UTC' });
+  $('#cal-month').replaceChildren(...Array.from({ length: 12 }, (_, i) => {
+    return h('option', { value: pad(i + 1), selected: i + 1 === month },
+      monthName.format(utc(`2026-${pad(i + 1)}-01`)));
+  }));
+  const last = Math.max(currentYear + 5, year);
+  const first = Math.min(currentYear - 10, year);
+  $('#cal-year').replaceChildren(...Array.from({ length: last - first + 1 }, (_, i) =>
+    h('option', { value: last - i, selected: last - i === year }, last - i)));
+
+  $('#cal-week').replaceChildren(...weekdayNames());
+  $('#cal-days').replaceChildren(...monthDays().map((day, i) => {
+    const txs = state.txs.filter((t) => t.occurred_on === day);
+    const btn = dayButton(day, txs, {
+      class: 'cal-day',
+      onclick: () => {
+        showDay(day === state.day ? '' : day);
+        closeCalendar();
+        $('#month-btn').focus();
+        renderCalendar();
+        renderEntries();
+      },
+    }, i + 1, h('span', { class: 'cal-dots' }, ...kindDots(txs)));
+    if (i === 0) btn.style.gridColumnStart = leadingBlanks() + 1;
+    return btn;
+  }));
+}
+
+function openCalendar() {
+  $('#calendar').hidden = false;
+  $('#month-btn').setAttribute('aria-expanded', 'true');
+}
+
+function closeCalendar() {
+  $('#calendar').hidden = true;
+  $('#month-btn').setAttribute('aria-expanded', 'false');
+}
+
+$('#month-btn').addEventListener('click', () => ($('#calendar').hidden ? openCalendar() : closeCalendar()));
+// Close on a click elsewhere. composedPath still works if the click redrew the calendar.
+document.addEventListener('click', (e) => {
+  if (!e.composedPath().includes($('.month-nav'))) closeCalendar();
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || $('#calendar').hidden) return;
+  closeCalendar();
+  $('#month-btn').focus();
+});
+
+for (const id of ['#cal-month', '#cal-year']) {
+  $(id).addEventListener('change', () => {
+    showMonth(`${$('#cal-year').value}-${$('#cal-month').value}`);
+  });
+}
+$('#cal-today').addEventListener('click', () => {
+  state.month = state.today.slice(0, 7);
+  showDay(state.today);
+  closeCalendar();
+  $('#month-btn').focus();
+  refresh().catch(handleError);
+});
+$('#day-clear').addEventListener('click', () => {
+  showDay('');
+  renderCalendar();
+  renderEntries();
+});
+
 // ---- Actions ---------------------------------------------------------------
 
 async function deleteEntry(t, catName) {
@@ -515,6 +711,7 @@ $('#add-form').addEventListener('submit', async (e) => {
     $('#add-amount').value = '';
     $('#add-note').value = '';
     state.month = t.occurred_on.slice(0, 7); // jump to the month the entry landed in
+    if (state.day !== t.occurred_on) state.day = '';
     await refresh();
     const cat = state.categoryById.get(t.category_id);
     toast(`Saved ${fmt(t.amount, t.kind === 'income' ? '+' : '-')} · ${cat ? cat.name : ''}`, 'Undo', async () => {
@@ -544,18 +741,26 @@ for (const btn of document.querySelectorAll('.kind-toggle button')) {
   });
 }
 
-for (const btn of document.querySelectorAll('.segmented button')) {
+for (const btn of document.querySelectorAll('[data-view]')) {
+  btn.addEventListener('click', () => {
+    state.view = btn.dataset.view;
+    localStorage.setItem(VIEW_KEY, state.view);
+    renderEntries();
+  });
+}
+
+for (const btn of document.querySelectorAll('[data-filter]')) {
   btn.addEventListener('click', () => {
     state.filter = btn.dataset.filter;
-    for (const b of document.querySelectorAll('.segmented button')) {
+    for (const b of document.querySelectorAll('[data-filter]')) {
       b.setAttribute('aria-pressed', String(b === btn));
     }
     renderEntries();
   });
 }
 
-$('#prev-month').addEventListener('click', () => { state.month = shiftMonth(state.month, -1); refresh().catch(handleError); });
-$('#next-month').addEventListener('click', () => { state.month = shiftMonth(state.month, 1); refresh().catch(handleError); });
+$('#prev-month').addEventListener('click', () => showMonth(shiftMonth(state.month, -1)));
+$('#next-month').addEventListener('click', () => showMonth(shiftMonth(state.month, 1)));
 $('#add-btn').addEventListener('click', () => {
   $('#add-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
   $('#add-amount').focus({ preventScroll: true });
