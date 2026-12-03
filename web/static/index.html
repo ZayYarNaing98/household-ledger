@@ -95,7 +95,7 @@
           </div>
         </div>
         <button id="theme-btn" class="btn btn-outline" type="button"></button>
-        <button id="add-btn" class="btn btn-strong" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
+        <button id="add-btn" class="btn btn-strong" type="button" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add entry</button>
         <button id="account-btn" class="btn btn-ghost" type="button" hidden></button>
         <button id="signout-btn" class="btn btn-ghost" type="button">Sign out</button>
       </div>
@@ -143,32 +143,6 @@
         </section>
 
         <aside class="side">
-          <section class="card" aria-labelledby="add-title">
-            <h2 id="add-title">Quick add</h2>
-            <form id="add-form" class="stack" novalidate>
-              <div class="kind-toggle" role="group" aria-label="Type">
-                <button type="button" data-kind="expense" aria-pressed="true">Expense</button>
-                <button type="button" data-kind="income" aria-pressed="false">Income</button>
-              </div>
-              <label class="field">Amount
-                <input id="add-amount" name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required>
-              </label>
-              <label class="field">Category
-                <select id="add-category" name="category"></select>
-              </label>
-              <div class="two">
-                <label class="field">Date
-                  <input id="add-date" name="date" type="date" required>
-                </label>
-                <label class="field">Note
-                  <input id="add-note" name="note" type="text" maxlength="200" placeholder="e.g. Lunch">
-                </label>
-              </div>
-              <p id="add-error" class="error" role="alert" hidden></p>
-              <button class="btn btn-strong" type="submit">Save entry</button>
-            </form>
-          </section>
-
           <section class="card" aria-labelledby="cat-title">
             <div class="row-between">
               <h2 id="cat-title">By category</h2>
@@ -180,6 +154,43 @@
       </div>
     </main>
   </div>
+
+  <dialog id="add-dialog" class="card dialog" aria-labelledby="add-title">
+    <form id="add-form" class="stack quick-add" data-kind="expense" novalidate>
+      <div class="row-between">
+        <h2 id="add-title">Add entry</h2>
+        <button id="add-close" class="btn btn-ghost" type="button">Close</button>
+      </div>
+      <div class="segmented kind-switch" role="group" aria-label="Type">
+        <button type="button" data-add-kind="expense" aria-pressed="true">Expense</button>
+        <button type="button" data-add-kind="income" aria-pressed="false">Income</button>
+      </div>
+      <label class="amount-box">
+        <span class="amount-label">Amount</span>
+        <span class="amount-row">
+          <span id="add-currency" aria-hidden="true"></span>
+          <input id="add-amount" autofocus name="amount" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required>
+        </span>
+      </label>
+      <fieldset class="choices">
+        <legend>Category</legend>
+        <div id="add-category" class="pills"></div>
+      </fieldset>
+      <fieldset class="choices">
+        <legend>Date</legend>
+        <div class="pills">
+          <button type="button" class="pill" data-days-ago="0">Today</button>
+          <button type="button" class="pill" data-days-ago="1">Yesterday</button>
+          <input id="add-date" class="pill-date" name="date" type="date" aria-label="Date" required>
+        </div>
+      </fieldset>
+      <label class="field">Note (optional)
+        <input id="add-note" name="note" type="text" maxlength="200" placeholder="e.g. Lunch">
+      </label>
+      <p id="add-error" class="error" role="alert" hidden></p>
+      <button id="add-save" class="btn btn-strong" type="submit">Save expense</button>
+    </form>
+  </dialog>
 
   <dialog id="account-dialog" class="card dialog" aria-labelledby="account-title">
     <div class="stack">

@@ -358,7 +358,8 @@ async function start() {
   accountBtn.setAttribute('aria-label', `Account: ${state.me.username || ''}`);
 
   $('#household-chip').textContent = `${state.household.name} · ${state.members.size} ${state.members.size === 1 ? 'member' : 'members'}`;
-  $('#add-date').value = state.today;
+  setAddDate(state.today);
+  $('#add-currency').textContent = state.money.formatToParts(0).find((p) => p.type === 'currency')?.value ?? '';
   $('#add-amount').placeholder = (0).toFixed(state.digits);
   renderCategoryOptions();
 
@@ -424,7 +425,7 @@ function renderEntries() {
   if (txs.length === 0) {
     list.replaceChildren(h('p', { class: 'empty' },
       inView.length > 0 ? 'No entries match this filter.'
-        : `No entries ${state.day ? 'on this day' : 'this month'} yet. Add one with Quick add.`));
+        : `No entries ${state.day ? 'on this day' : 'this month'} yet. Choose Add entry to add one.`));
     return;
   }
 
@@ -488,11 +489,22 @@ function renderCategoryTotals(totals) {
 }
 
 function renderCategoryOptions() {
-  const select = $('#add-category');
-  const options = state.categories
+  const pills = state.categories
     .filter((c) => c.kind === state.addKind)
-    .map((c) => h('option', { value: c.id }, c.name));
-  select.replaceChildren(...options);
+    .map((c, i) => h('label', { class: 'pill' },
+      h('input', { type: 'radio', name: 'category', value: c.id, checked: i === 0 }),
+      h('span', {}, c.name)));
+  $('#add-category').replaceChildren(...pills);
+}
+
+const daysAgo = (n) => new Date(utc(state.today).getTime() - n * 86_400_000).toISOString().slice(0, 10);
+
+// setAddDate sets the Add entry date and marks Today or Yesterday if it is one.
+function setAddDate(day) {
+  $('#add-date').value = day;
+  for (const b of document.querySelectorAll('[data-days-ago]')) {
+    b.setAttribute('aria-pressed', String(daysAgo(Number(b.dataset.daysAgo)) === day));
+  }
 }
 
 // ---- Calendar --------------------------------------------------------------
@@ -504,9 +516,9 @@ function showMonth(month) {
 }
 
 // showDay limits the entries to one day of the current month; '' shows all.
-// Quick add follows, so a new entry lands on the day being viewed.
+// The Add entry date follows, so a new entry lands on the day being viewed.
 function showDay(day) {
-  if (day || $('#add-date').value === state.day) $('#add-date').value = day || state.today;
+  if (day || $('#add-date').value === state.day) setAddDate(day || state.today);
   state.day = day;
 }
 
@@ -702,7 +714,7 @@ $('#add-form').addEventListener('submit', async (e) => {
       method: 'POST',
       body: {
         amount,
-        category_id: $('#add-category').value,
+        category_id: $('#add-category input:checked')?.value,
         note: $('#add-note').value,
         occurred_on: $('#add-date').value,
         source: 'web',
@@ -710,6 +722,7 @@ $('#add-form').addEventListener('submit', async (e) => {
     });
     $('#add-amount').value = '';
     $('#add-note').value = '';
+    addDialog.close();
     state.month = t.occurred_on.slice(0, 7); // jump to the month the entry landed in
     if (state.day !== t.occurred_on) state.day = '';
     await refresh();
@@ -720,26 +733,34 @@ $('#add-form').addEventListener('submit', async (e) => {
       toast('Entry removed');
     });
   } catch (err) {
-    if (err.status === 400) {
-      errBox.textContent = err.message;
-      errBox.hidden = false;
-    } else {
+    if (err.status === 401) addDialog.close();
+    if (err.status === 401 || !addDialog.open) {
       handleError(err);
+    } else {
+      errBox.textContent = err.message; // a toast would be behind the dialog
+      errBox.hidden = false;
     }
   } finally {
     btn.disabled = false;
   }
 });
 
-for (const btn of document.querySelectorAll('.kind-toggle button')) {
+for (const btn of document.querySelectorAll('[data-add-kind]')) {
   btn.addEventListener('click', () => {
-    state.addKind = btn.dataset.kind;
-    for (const b of document.querySelectorAll('.kind-toggle button')) {
+    state.addKind = btn.dataset.addKind;
+    for (const b of document.querySelectorAll('[data-add-kind]')) {
       b.setAttribute('aria-pressed', String(b === btn));
     }
+    $('#add-form').dataset.kind = state.addKind;
+    $('#add-save').textContent = `Save ${state.addKind}`;
     renderCategoryOptions();
   });
 }
+
+for (const btn of document.querySelectorAll('[data-days-ago]')) {
+  btn.addEventListener('click', () => setAddDate(daysAgo(Number(btn.dataset.daysAgo))));
+}
+$('#add-date').addEventListener('change', (e) => setAddDate(e.target.value));
 
 for (const btn of document.querySelectorAll('[data-view]')) {
   btn.addEventListener('click', () => {
@@ -761,9 +782,18 @@ for (const btn of document.querySelectorAll('[data-filter]')) {
 
 $('#prev-month').addEventListener('click', () => showMonth(shiftMonth(state.month, -1)));
 $('#next-month').addEventListener('click', () => showMonth(shiftMonth(state.month, 1)));
+const addDialog = $('#add-dialog');
+
 $('#add-btn').addEventListener('click', () => {
-  $('#add-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
-  $('#add-amount').focus({ preventScroll: true });
+  $('#add-error').hidden = true;
+  addDialog.showModal();
+});
+$('#add-close').addEventListener('click', () => addDialog.close());
+// Close on a click outside the box. What was typed is kept for next time.
+addDialog.addEventListener('pointerdown', (e) => {
+  const box = addDialog.getBoundingClientRect();
+  const inside = e.clientX >= box.left && e.clientX <= box.right && e.clientY >= box.top && e.clientY <= box.bottom;
+  if (e.target === addDialog && !inside) addDialog.close();
 });
 
 function handleError(err) {
