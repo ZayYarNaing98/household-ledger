@@ -3,6 +3,7 @@ package ledger_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -178,4 +179,54 @@ func TestRegisterValidation(t *testing.T) {
 	if second.Member.HouseholdID == first.Member.HouseholdID {
 		t.Fatal("registering joined an existing household")
 	}
+}
+
+func TestInvite(t *testing.T) {
+	svc := newService(t)
+	ctx := context.Background()
+	admin := household(t, svc, "UTC")
+	join := func(code, username string) (ledger.Session, error) {
+		return svc.Join(ctx, ledger.JoinRequest{InviteCode: code, Name: "Sam", Username: username, Password: "long enough pw"})
+	}
+	wantInvalid := func(name, field string, err error) {
+		t.Helper()
+		var ve *ledger.ValidationError
+		if !errors.As(err, &ve) || ve.Field != field {
+			t.Errorf("%s: got %v, want a validation error on %q", name, err, field)
+		}
+	}
+
+	_, err := join("", "sam")
+	wantInvalid("empty code", "invite_code", err)
+
+	replaced, _, _ := svc.NewInvite(ctx, admin)
+	code, _, err := svc.NewInvite(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = join(replaced, "sam")
+	wantInvalid("replaced code", "invite_code", err)
+
+	// A taken username does not use up the code.
+	_, err = join(code, admin.Username)
+	wantInvalid("taken username", "username", err)
+
+	sess, err := join(" "+strings.ToLower(strings.ReplaceAll(code, "-", " ")), "sam")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sess.Member.HouseholdID != admin.HouseholdID || sess.Member.IsAdmin() {
+		t.Fatalf("joined as %+v", sess.Member)
+	}
+	_, err = join(code, "jo.")
+	wantInvalid("used code", "invite_code", err)
+
+	if _, _, err := svc.NewInvite(ctx, sess.Member); !errors.Is(err, ledger.ErrForbidden) {
+		t.Errorf("member inviting: got %v, want ErrForbidden", err)
+	}
+
+	code, expires, _ := svc.NewInvite(ctx, admin)
+	svc.SetClock(func() time.Time { return expires })
+	_, err = join(code, "jo.")
+	wantInvalid("expired code", "invite_code", err)
 }

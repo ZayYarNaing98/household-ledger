@@ -212,6 +212,17 @@ $('#auth-switch').addEventListener('click', () => {
   $(register ? '#reg-name' : '#username').focus();
 });
 
+// Show only the fields for starting or joining a household. Disabled inputs
+// are not checked by the browser.
+function showRegisterMode() {
+  for (const field of document.querySelectorAll('#register-form [data-mode]')) {
+    const off = field.dataset.mode !== $('#reg-mode').value;
+    field.hidden = off;
+    field.querySelector('input, select').disabled = off;
+  }
+}
+$('#reg-mode').addEventListener('change', showRegisterMode);
+
 function fillCurrencies() {
   const names = new Intl.DisplayNames(undefined, { type: 'currency' });
   $('#reg-currency').append(...Intl.supportedValuesOf('currency').map((code) =>
@@ -231,18 +242,26 @@ $('#register-form').addEventListener('submit', async (e) => {
   const btn = e.submitter;
   btn.disabled = true;
   try {
-    await api('/api/v1/register', {
-      method: 'POST',
-      body: {
-        name: $('#reg-name').value,
-        household_name: $('#reg-household').value,
-        currency: $('#reg-currency').value,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-        username: $('#reg-username').value,
-        password: $('#reg-password').value,
-      },
-    });
+    const person = {
+      name: $('#reg-name').value,
+      username: $('#reg-username').value,
+      password: $('#reg-password').value,
+    };
+    if ($('#reg-mode').value === 'join') {
+      await api('/api/v1/join', { method: 'POST', body: { ...person, invite_code: $('#reg-invite').value } });
+    } else {
+      await api('/api/v1/register', {
+        method: 'POST',
+        body: {
+          ...person,
+          household_name: $('#reg-household').value,
+          currency: $('#reg-currency').value,
+          timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        },
+      });
+    }
     e.target.reset();
+    showRegisterMode();
     await start();
   } catch (err) {
     errBox.textContent = err.message;
@@ -254,15 +273,35 @@ $('#register-form').addEventListener('submit', async (e) => {
 
 $('#signout-btn').addEventListener('click', () => signOut());
 
-// Account dialog: password change.
+// Account dialog: invites (admins only) and password change.
 const accountDialog = $('#account-dialog');
 
 $('#account-btn').addEventListener('click', () => {
   $('#password-form').reset();
   $('#password-error').hidden = true;
   $('#account-username').value = state.me.username || '';
+  $('#invite-section').hidden = state.me.role !== 'admin';
+  $('#invite-box').hidden = true;
+  $('#invite-error').hidden = true;
   accountDialog.showModal();
-  $('#current-password').focus();
+});
+
+$('#invite-btn').addEventListener('click', async () => {
+  const btn = $('#invite-btn');
+  $('#invite-error').hidden = true;
+  btn.disabled = true;
+  try {
+    const { code, expires_at: expires } = await api('/api/v1/invites', { method: 'POST' });
+    $('#invite-code').textContent = code;
+    const until = new Date(expires).toLocaleDateString(undefined, { day: 'numeric', month: 'long' });
+    $('#invite-expiry').textContent = `Works for one person, until ${until}. Creating another code cancels this one.`;
+    $('#invite-box').hidden = false;
+  } catch (err) {
+    $('#invite-error').textContent = err.message;
+    $('#invite-error').hidden = false;
+  } finally {
+    btn.disabled = false;
+  }
 });
 $('#account-close').addEventListener('click', () => accountDialog.close());
 
@@ -311,7 +350,7 @@ async function start() {
   const accountBtn = $('#account-btn');
   accountBtn.hidden = !state.me.username;
   accountBtn.textContent = state.me.username || '';
-  accountBtn.setAttribute('aria-label', `Account: ${state.me.username || ''}. Change password`);
+  accountBtn.setAttribute('aria-label', `Account: ${state.me.username || ''}`);
 
   $('#household-chip').textContent = `${state.household.name} · ${state.members.size} ${state.members.size === 1 ? 'member' : 'members'}`;
   $('#add-date').value = state.today;

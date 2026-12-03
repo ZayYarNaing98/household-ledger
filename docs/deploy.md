@@ -24,12 +24,7 @@ Start it:
 make up
 ```
 
-Open `http://localhost:8080` and choose **Create an account**. To use another port, set `PORT` in `.env`. Each new account gets its own household. Add family members to yours with:
-
-```sh
-docker compose exec db psql -U ledger -c "select id, name from households"   # find your hh_... ID
-docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam
-```
+Open `http://localhost:8080` and choose **Create an account**. To use another port, set `PORT` in `.env`. Each new account gets its own household. To add family members to yours, open your account (your username, top right), choose **Create invite code**, and give them the code to enter when they sign up.
 
 ## Access from other devices
 
@@ -99,7 +94,7 @@ To keep it running after a reboot, add a systemd unit for `bin/server`. Unlike C
 
 ## Security notes
 
-- Registration is open: anyone who can reach the app can create an account. They get their own household and cannot see yours.
+- Registration is open: anyone who can reach the app can create an account. Without an invite code they get their own household and cannot see yours.
 - Keep `.env` private: it holds your database password. It is git-ignored.
 - Leave `CLIENT_IP_HEADER` empty unless all traffic comes through a proxy that always overwrites that header. Otherwise visitors could forge it to dodge the sign-in limit.
 - PostgreSQL's port is not published; only the app's container can reach it.

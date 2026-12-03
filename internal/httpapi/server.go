@@ -47,11 +47,13 @@ func New(svc *ledger.Service, log *slog.Logger, opts Options) http.Handler {
 	mux.HandleFunc("GET /healthz", s.healthz)
 
 	mux.HandleFunc("POST /api/v1/register", s.register)
+	mux.HandleFunc("POST /api/v1/join", s.join)
 	mux.HandleFunc("POST /api/v1/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.logout)
 	mux.HandleFunc("POST /api/v1/password", s.authed(s.changePassword))
 
 	mux.HandleFunc("GET /api/v1/me", s.authed(s.me))
+	mux.HandleFunc("POST /api/v1/invites", s.authed(s.createInvite))
 	mux.HandleFunc("GET /api/v1/categories", s.authed(s.listCategories))
 	mux.HandleFunc("POST /api/v1/categories", s.authed(s.createCategory))
 

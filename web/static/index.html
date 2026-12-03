@@ -29,14 +29,22 @@
         <button class="btn btn-strong" type="submit">Sign in</button>
       </form>
       <form id="register-form" class="stack" hidden>
-        <p class="muted small">This creates a new household with you as its admin.</p>
+        <label class="field">Household
+          <select id="reg-mode">
+            <option value="new" selected>Start a new household</option>
+            <option value="join">Join one with an invite code</option>
+          </select>
+        </label>
+        <label class="field" data-mode="join" hidden>Invite code (from the household's admin)
+          <input id="reg-invite" type="text" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-JKLM" required disabled>
+        </label>
         <label class="field">Your name
           <input id="reg-name" type="text" autocomplete="name" maxlength="80" required>
         </label>
-        <label class="field">Household name
+        <label class="field" data-mode="new">Household name
           <input id="reg-household" type="text" autocomplete="off" maxlength="80" placeholder="Home" required>
         </label>
-        <label class="field">Currency (cannot be changed later)
+        <label class="field" data-mode="new">Currency (cannot be changed later)
           <select id="reg-currency" required></select>
         </label>
         <label class="field">Username
@@ -154,6 +162,17 @@
         <h2 id="account-title">Account</h2>
         <button id="account-close" class="btn btn-ghost" type="button">Close</button>
       </div>
+
+      <section id="invite-section" class="stack" aria-labelledby="invite-title" hidden>
+        <h3 id="invite-title">Invite someone</h3>
+        <p class="muted small">They choose <b>Create an account</b>, then <b>Join one with an invite code</b>. They will see and add entries in this household.</p>
+        <div id="invite-box" class="code-box" hidden>
+          <code id="invite-code" class="code-big"></code>
+          <p id="invite-expiry" class="muted small"></p>
+        </div>
+        <p id="invite-error" class="error" role="alert" hidden></p>
+        <button id="invite-btn" class="btn btn-outline" type="button">Create invite code</button>
+      </section>
 
       <form id="password-form" class="stack">
         <h3>Change password</h3>
