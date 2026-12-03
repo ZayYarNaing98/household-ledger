@@ -6,7 +6,6 @@
 //	hlctl add-member -household hh_... -name Sam [-username sam] [-role member|admin]
 //	hlctl set-password -username sam             (reset a forgotten password)
 //	hlctl set-password -member mem_... -username sam   (give a member a login)
-//	hlctl discord-register   (needs DISCORD_APP_ID, DISCORD_BOT_TOKEN; optional DISCORD_GUILD_ID)
 //	hlctl migrate
 //
 // Passwords are asked for on the terminal without echo. When stdin is not a
@@ -28,7 +27,6 @@ import (
 	"golang.org/x/term"
 
 	"github.com/ZayYarNaing98/household-ledger/internal/app"
-	"github.com/ZayYarNaing98/household-ledger/internal/chatops/discord"
 	"github.com/ZayYarNaing98/household-ledger/internal/config"
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
@@ -37,11 +35,10 @@ import (
 const usage = `usage: hlctl <command> [flags]
 
 commands:
-  init              create a household and its first admin, with a password login
-  add-member        add a person to a household, with a password login
-  set-password      set or reset a member's username and password
-  discord-register  register the Discord slash commands
-  migrate           apply pending database migrations
+  init          create a household and its first admin, with a password login
+  add-member    add a person to a household, with a password login
+  set-password  set or reset a member's username and password
+  migrate       apply pending database migrations
 
 Run "hlctl <command> -h" for a command's flags.`
 
@@ -60,8 +57,6 @@ func run(cmd string, args []string) error {
 	// Reject unknown commands before touching the database.
 	switch cmd {
 	case "migrate", "init", "add-member", "set-password":
-	case "discord-register":
-		return cmdDiscordRegister()
 	case "-h", "--help", "help":
 		fmt.Println(usage)
 		return nil
@@ -277,24 +272,4 @@ func printLogin(m ledger.Member, token string) {
 		fmt.Println("Sign in at the web UI with the username and password.")
 	}
 	fmt.Println("The API token is for scripts and curl. Save it now: it is not shown again.")
-}
-
-// cmdDiscordRegister registers the slash commands. It needs no database.
-func cmdDiscordRegister() error {
-	cfg, err := config.FromEnv()
-	if err != nil {
-		return err
-	}
-	if cfg.DiscordAppID == "" || cfg.DiscordBotToken == "" {
-		return errors.New("set DISCORD_APP_ID and DISCORD_BOT_TOKEN (Discord Developer Portal → your app)")
-	}
-	if err := discord.RegisterCommands(context.Background(), cfg.DiscordAppID, cfg.DiscordBotToken, cfg.DiscordGuildID); err != nil {
-		return err
-	}
-	where := "globally (can take a while to appear)"
-	if cfg.DiscordGuildID != "" {
-		where = "in server " + cfg.DiscordGuildID
-	}
-	fmt.Printf("registered %d commands %s\n", len(discord.Commands), where)
-	return nil
 }

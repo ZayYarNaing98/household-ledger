@@ -250,7 +250,7 @@ func (s *Service) AddTransaction(ctx context.Context, actor Member, in NewTransa
 		source = SourceAPI
 	}
 	if !source.Valid() {
-		return Transaction{}, invalid("source", "must be web, discord or api")
+		return Transaction{}, invalid("source", "must be web or api")
 	}
 
 	t := Transaction{

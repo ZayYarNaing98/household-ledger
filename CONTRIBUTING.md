@@ -26,7 +26,6 @@ make test
 | A new query | `internal/store/store.go`, plus a method on `ledger.Store` |
 | A schema change | a new `migrations/000N_name.sql`; never edit an applied one |
 | A new endpoint | `internal/httpapi` |
-| A chat platform (Slack, Telegram, LINE) | `internal/chatops/<platform>` (coming with the Discord adapter) |
 
 ## SQL rules
 

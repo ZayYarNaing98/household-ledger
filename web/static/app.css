@@ -98,11 +98,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .dialog::backdrop { background: rgba(0, 0, 0, .45); }
 .dialog p { margin: 0; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }
-.dialog-actions.start { justify-content: flex-start; }
 .dialog h3 { margin: 0; font-size: 16px; }
-.dialog section + form { border-top: 1px solid var(--divider); padding-top: 16px; }
-.code-box { background: var(--muted); border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 6px; }
-.code-big { font-size: 17px; user-select: all; }
 
 /* Top bar */
 .topbar { background: var(--surface); border-bottom: 1px solid var(--border); }
