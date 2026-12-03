@@ -9,7 +9,7 @@ import (
 //
 // The interface is defined here, by its consumer, so the ledger package does
 // not depend on any database. internal/store implements it on top of SQLite
-// and Cloudflare D1.
+// and PostgreSQL.
 //
 // Every household-owned lookup takes householdID and must filter on it:
 // that filter is what keeps families' data apart. Lookups return ErrNotFound

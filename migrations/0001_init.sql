@@ -1,5 +1,6 @@
 -- Households, members, categories and transactions.
 -- Every row that belongs to a family carries household_id, and every query filters on it.
+-- amount is BIGINT because INTEGER is only 32 bits in PostgreSQL. SQLite treats both the same.
 
 CREATE TABLE households (
   id         TEXT PRIMARY KEY,
@@ -35,7 +36,7 @@ CREATE TABLE transactions (
   member_id    TEXT REFERENCES members(id),
   category_id  TEXT NOT NULL REFERENCES categories(id),
   kind         TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
-  amount       INTEGER NOT NULL CHECK (amount > 0),
+  amount       BIGINT NOT NULL CHECK (amount > 0),
   note         TEXT,
   occurred_on  TEXT NOT NULL,
   source       TEXT NOT NULL DEFAULT 'api',

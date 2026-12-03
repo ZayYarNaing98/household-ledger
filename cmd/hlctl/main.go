@@ -1,6 +1,6 @@
 // Command hlctl is the operator CLI: it migrates the database and manages
 // households, members and logins. It reads the same environment variables
-// as the server, so it works against local SQLite and against D1.
+// as the server, so it works against SQLite and PostgreSQL.
 //
 //	hlctl init -name Home -admin Alex [-username alex] [-currency USD] [-timezone Asia/Yangon]
 //	hlctl add-member -household hh_... -name Sam [-username sam] [-role member|admin]
@@ -68,12 +68,12 @@ func run(cmd string, args []string) error {
 	if err != nil {
 		return err
 	}
-	db, closeDB, err := app.OpenDB(cfg)
+	ctx := context.Background()
+	db, closeDB, err := app.OpenDB(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer closeDB()
-	ctx := context.Background()
 	svc := ledger.NewService(store.New(db))
 
 	// Every command needs the tables, so apply pending migrations first.

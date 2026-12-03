@@ -23,7 +23,7 @@ build: ## build both binaries into ./bin
 	CGO_ENABLED=0 go build -o bin/server ./cmd/server
 	CGO_ENABLED=0 go build -o bin/hlctl ./cmd/hlctl
 
-migrate: ## apply migrations to the configured store (SQLite or D1)
+migrate: ## apply migrations to the configured store (SQLite or PostgreSQL)
 	go run ./cmd/hlctl migrate
 
 init: ## create a household: make init NAME=Home ADMIN=Alex

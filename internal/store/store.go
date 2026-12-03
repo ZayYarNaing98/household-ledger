@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -104,7 +105,7 @@ func (s *Store) SetCredentials(ctx context.Context, memberID, username, password
 		username, passwordHash, memberID)
 	if err != nil {
 		// Two people choosing the same name at the same moment.
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
+		if errors.Is(err, ErrUnique) {
 			return ledger.ErrUsernameTaken
 		}
 		return err
@@ -316,8 +317,7 @@ func (s *Store) ListTransactions(ctx context.Context, householdID string, f ledg
 	if limit <= 0 {
 		limit = 50
 	}
-	// LIMIT is formatted, not bound: it is an int we control, and D1 binds
-	// parameters as text, which SQLite rejects for LIMIT.
+	// LIMIT is formatted, not bound: it is an int we control.
 	query := fmt.Sprintf(`SELECT %s FROM transactions WHERE %s ORDER BY %s LIMIT %d`,
 		txCols, strings.Join(where, " AND "), order, limit)
 

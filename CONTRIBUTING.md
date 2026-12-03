@@ -29,8 +29,15 @@ make test
 
 ## SQL rules
 
-The same SQL runs on SQLite and on D1's REST API, which binds every parameter as text. So:
+The same SQL and migrations run on SQLite and PostgreSQL. So:
 
 - Pass only `string` and `int64` arguments, never `nil`. Use `NULLIF(?, '')` for optional text.
-- Don't bind `LIMIT`. Format the integer into the query instead.
+- Write `?` placeholders. The PostgreSQL adapter numbers them.
+- Use `BIGINT` for amounts: `INTEGER` is only 32 bits in PostgreSQL.
+- Run the tests on both databases. `make test` uses SQLite, and PostgreSQL when `TEST_DATABASE_URL` is set:
+
+  ```sh
+  docker run -d --rm --name ledger-test -e POSTGRES_PASSWORD=test -p 127.0.0.1:5433:5432 postgres:17
+  TEST_DATABASE_URL='postgres://postgres:test@localhost:5433/postgres?sslmode=disable' make test
+  ```
 - Don't put `;` or `--` inside string literals in migrations.

@@ -13,8 +13,7 @@ import (
 	"github.com/ZayYarNaing98/household-ledger/internal/httpapi"
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
-	"github.com/ZayYarNaing98/household-ledger/internal/store/sqlite"
-	"github.com/ZayYarNaing98/household-ledger/migrations"
+	"github.com/ZayYarNaing98/household-ledger/internal/store/storetest"
 	"github.com/ZayYarNaing98/household-ledger/web"
 )
 
@@ -25,15 +24,7 @@ type fixture struct {
 
 func newFixture(t *testing.T) *fixture {
 	t.Helper()
-	db, err := sqlite.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := store.Migrate(context.Background(), db, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
-	svc := ledger.NewService(store.New(db))
+	svc := ledger.NewService(store.New(storetest.Open(t)))
 	srv := httptest.NewServer(httpapi.New(svc, slog.New(slog.NewTextHandler(io.Discard, nil)), httpapi.Options{UI: web.FS}))
 	t.Cleanup(srv.Close)
 	return &fixture{srv: srv, svc: svc}
