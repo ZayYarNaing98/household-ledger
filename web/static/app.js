@@ -126,7 +126,7 @@ function shiftMonth(month, by) {
 
 // ---- Theme -----------------------------------------------------------------
 
-const SOURCE_LABELS = { web: 'Web', discord: 'Discord', api: 'API' };
+const SOURCE_LABELS = { web: 'Web', api: 'API' };
 
 const THEMES = ['light', 'dark', 'system'];
 const THEME_NAMES = { light: 'Light', dark: 'Dark', system: 'System' };
@@ -225,60 +225,17 @@ $('#token-form').addEventListener('submit', async (e) => {
 
 $('#signout-btn').addEventListener('click', () => signOut());
 
-// Account dialog: Discord link and password change.
+// Account dialog: password change.
 const accountDialog = $('#account-dialog');
-
-function renderDiscordStatus() {
-  const linked = Boolean(state.me.discord_id);
-  $('#discord-status').textContent = linked
-    ? 'Linked. You can use /add, /today, /month, /delete and /undo in Discord.'
-    : 'Not linked. Link it to add and delete entries from Discord.';
-  $('#discord-link-btn').textContent = linked ? 'Link a different account' : 'Link Discord';
-  $('#discord-unlink-btn').hidden = !linked;
-}
 
 $('#account-btn').addEventListener('click', () => {
   $('#password-form').reset();
   $('#password-error').hidden = true;
-  $('#discord-error').hidden = true;
-  $('#discord-code-box').hidden = true;
-  $('#password-form').hidden = !state.me.username;
   $('#account-username').value = state.me.username || '';
-  renderDiscordStatus();
   accountDialog.showModal();
+  $('#current-password').focus();
 });
 $('#account-close').addEventListener('click', () => accountDialog.close());
-
-$('#discord-link-btn').addEventListener('click', async () => {
-  $('#discord-error').hidden = true;
-  try {
-    const res = await api('/api/v1/discord/link-code', { method: 'POST' });
-    $('#discord-command').textContent = res.command;
-    const until = new Date(res.expires_at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
-    $('#discord-expiry').textContent = `The code works once, until ${until}. Close this when you're done.`;
-    $('#discord-code-box').hidden = false;
-  } catch (err) {
-    $('#discord-error').textContent = err.message;
-    $('#discord-error').hidden = false;
-  }
-});
-
-$('#discord-unlink-btn').addEventListener('click', async () => {
-  try {
-    await api('/api/v1/discord/link', { method: 'DELETE' });
-    state.me.discord_id = '';
-    renderDiscordStatus();
-    toast('Discord unlinked');
-  } catch (err) {
-    $('#discord-error').textContent = err.message;
-    $('#discord-error').hidden = false;
-  }
-});
-
-// Refresh the link status when the dialog closes, in case /link was used meanwhile.
-accountDialog.addEventListener('close', async () => {
-  try { state.me = (await api('/api/v1/me')).member; } catch { /* ignore */ }
-});
 
 $('#password-form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -323,10 +280,9 @@ async function start() {
   state.categoryById = new Map(categories.map((c) => [c.id, c]));
 
   const accountBtn = $('#account-btn');
-  const accountName = state.me.username || state.me.name;
-  accountBtn.hidden = false;
-  accountBtn.textContent = accountName;
-  accountBtn.setAttribute('aria-label', `Account: ${accountName}. Discord link and password`);
+  accountBtn.hidden = !state.me.username;
+  accountBtn.textContent = state.me.username || '';
+  accountBtn.setAttribute('aria-label', `Account: ${state.me.username || ''}. Change password`);
 
   $('#household-chip').textContent = `${state.household.name} · ${state.members.size} ${state.members.size === 1 ? 'member' : 'members'}`;
   $('#add-date').value = state.today;

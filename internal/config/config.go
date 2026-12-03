@@ -22,13 +22,6 @@ type Config struct {
 	CFAccountID    string
 	CFD1DatabaseID string
 	CFAPIToken     string
-
-	// Discord. The public key enables /webhooks/discord; the app ID, bot
-	// token and optional guild ID are only used by "hlctl discord-register".
-	DiscordPublicKey string
-	DiscordAppID     string
-	DiscordBotToken  string
-	DiscordGuildID   string
 }
 
 // FromEnv loads Config from the environment and checks it.
@@ -41,11 +34,6 @@ func FromEnv() (Config, error) {
 		CFAccountID:    os.Getenv("CF_ACCOUNT_ID"),
 		CFD1DatabaseID: os.Getenv("CF_D1_DATABASE_ID"),
 		CFAPIToken:     os.Getenv("CF_API_TOKEN"),
-
-		DiscordPublicKey: os.Getenv("DISCORD_PUBLIC_KEY"),
-		DiscordAppID:     os.Getenv("DISCORD_APP_ID"),
-		DiscordBotToken:  os.Getenv("DISCORD_BOT_TOKEN"),
-		DiscordGuildID:   os.Getenv("DISCORD_GUILD_ID"),
 	}
 	if err := c.LogLevel.UnmarshalText([]byte(env("LOG_LEVEL", "info"))); err != nil {
 		return Config{}, fmt.Errorf("LOG_LEVEL: %w", err)

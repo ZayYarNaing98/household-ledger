@@ -19,10 +19,9 @@ type Store interface {
 	GetHousehold(ctx context.Context, id string) (Household, error)
 
 	// CreateMember stores m with the SHA-256 hash of its API token
-	// (empty for members who only use chat).
+	// (empty for members without one).
 	CreateMember(ctx context.Context, m Member, tokenHash string) error
 	MemberByTokenHash(ctx context.Context, tokenHash string) (Member, error)
-	MemberByDiscordID(ctx context.Context, discordID string) (Member, error)
 	GetMember(ctx context.Context, id string) (Member, error)
 	// MemberByUsername returns the member and their password hash.
 	MemberByUsername(ctx context.Context, username string) (Member, string, error)
@@ -30,15 +29,6 @@ type Store interface {
 	// ErrUsernameTaken if another member already has the username.
 	SetCredentials(ctx context.Context, memberID, username, passwordHash string) error
 	ListMembers(ctx context.Context, householdID string) ([]Member, error)
-	// SetDiscordID links (or with "" unlinks) a Discord account. It returns
-	// ErrDiscordTaken if another member already has that Discord account.
-	SetDiscordID(ctx context.Context, memberID, discordID string) error
-
-	// ReplaceLinkCode stores a member's Discord link code, dropping older ones.
-	ReplaceLinkCode(ctx context.Context, codeHash, memberID string, expires time.Time) error
-	// TakeLinkCode returns the member for an unexpired code and deletes it,
-	// or ErrNotFound.
-	TakeLinkCode(ctx context.Context, codeHash string, now time.Time) (memberID string, err error)
 
 	// Sessions are stored by the SHA-256 of their token.
 	CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error

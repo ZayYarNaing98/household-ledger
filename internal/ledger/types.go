@@ -1,6 +1,6 @@
 // Package ledger holds the household ledger's domain types and business rules.
 //
-// It has no knowledge of HTTP, SQL or Discord: those live in other packages and
+// It has no knowledge of HTTP or SQL: those live in other packages and
 // talk to this one through the Service type and the Store interface.
 package ledger
 
@@ -32,13 +32,12 @@ func (r Role) Valid() bool { return r == RoleAdmin || r == RoleMember }
 type Source string
 
 const (
-	SourceWeb     Source = "web"
-	SourceDiscord Source = "discord"
-	SourceAPI     Source = "api"
+	SourceWeb Source = "web"
+	SourceAPI Source = "api"
 )
 
 // Valid reports whether s is a known source.
-func (s Source) Valid() bool { return s == SourceWeb || s == SourceDiscord || s == SourceAPI }
+func (s Source) Valid() bool { return s == SourceWeb || s == SourceAPI }
 
 // DateLayout is the format of every calendar date in the API and database.
 const DateLayout = "2006-01-02"
@@ -59,7 +58,6 @@ type Member struct {
 	Name        string    `json:"name"`
 	Role        Role      `json:"role"`
 	Username    string    `json:"username,omitempty"` // empty when the member has no password login
-	DiscordID   string    `json:"discord_id,omitempty"`
 	CreatedAt   time.Time `json:"created_at"`
 }
 

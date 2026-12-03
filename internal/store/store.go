@@ -54,7 +54,7 @@ func (s *Store) GetHousehold(ctx context.Context, id string) (ledger.Household, 
 // memberColsOf lists member columns, prefixed for joins ("m.").
 func memberColsOf(p string) string {
 	return p + `id AS id, ` + p + `household_id AS household_id, ` + p + `name AS name, ` + p + `role AS role, ` +
-		`COALESCE(` + p + `username, '') AS username, COALESCE(` + p + `discord_id, '') AS discord_id, ` +
+		`COALESCE(` + p + `username, '') AS username, ` +
 		p + `created_at AS created_at`
 }
 
@@ -62,18 +62,14 @@ var memberCols = memberColsOf("")
 
 func (s *Store) CreateMember(ctx context.Context, m ledger.Member, tokenHash string) error {
 	_, err := s.db.Exec(ctx,
-		`INSERT INTO members (id, household_id, name, role, discord_id, api_token_hash, created_at)
-		 VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''), ?)`,
-		m.ID, m.HouseholdID, m.Name, string(m.Role), m.DiscordID, tokenHash, formatTime(m.CreatedAt))
+		`INSERT INTO members (id, household_id, name, role, api_token_hash, created_at)
+		 VALUES (?, ?, ?, ?, NULLIF(?, ''), ?)`,
+		m.ID, m.HouseholdID, m.Name, string(m.Role), tokenHash, formatTime(m.CreatedAt))
 	return err
 }
 
 func (s *Store) MemberByTokenHash(ctx context.Context, tokenHash string) (ledger.Member, error) {
 	return s.oneMember(ctx, `SELECT `+memberCols+` FROM members WHERE api_token_hash = ?`, tokenHash)
-}
-
-func (s *Store) MemberByDiscordID(ctx context.Context, discordID string) (ledger.Member, error) {
-	return s.oneMember(ctx, `SELECT `+memberCols+` FROM members WHERE discord_id = ?`, discordID)
 }
 
 func (s *Store) GetMember(ctx context.Context, id string) (ledger.Member, error) {
@@ -117,61 +113,6 @@ func (s *Store) SetCredentials(ctx context.Context, memberID, username, password
 		return ledger.ErrNotFound
 	}
 	return nil
-}
-
-func (s *Store) SetDiscordID(ctx context.Context, memberID, discordID string) error {
-	if discordID != "" {
-		taken, err := s.db.Query(ctx, `SELECT id FROM members WHERE discord_id = ? AND id <> ?`, discordID, memberID)
-		if err != nil {
-			return err
-		}
-		if len(taken) > 0 {
-			return ledger.ErrDiscordTaken
-		}
-	}
-	n, err := s.db.Exec(ctx, `UPDATE members SET discord_id = NULLIF(?, '') WHERE id = ?`, discordID, memberID)
-	if err != nil {
-		if strings.Contains(err.Error(), "UNIQUE constraint failed") {
-			return ledger.ErrDiscordTaken
-		}
-		return err
-	}
-	if n == 0 {
-		return ledger.ErrNotFound
-	}
-	return nil
-}
-
-// ---- Discord link codes -----------------------------------------------------
-
-func (s *Store) ReplaceLinkCode(ctx context.Context, codeHash, memberID string, expires time.Time) error {
-	if _, err := s.db.Exec(ctx, `DELETE FROM discord_link_codes WHERE member_id = ?`, memberID); err != nil {
-		return err
-	}
-	_, err := s.db.Exec(ctx,
-		`INSERT INTO discord_link_codes (code_hash, member_id, expires_at) VALUES (?, ?, ?)`,
-		codeHash, memberID, formatTime(expires))
-	return err
-}
-
-func (s *Store) TakeLinkCode(ctx context.Context, codeHash string, now time.Time) (string, error) {
-	rows, err := s.db.Query(ctx,
-		`SELECT member_id FROM discord_link_codes WHERE code_hash = ? AND expires_at > ?`, codeHash, formatTime(now))
-	if err != nil {
-		return "", err
-	}
-	if len(rows) == 0 {
-		return "", ledger.ErrNotFound
-	}
-	// Delete by hash; if a parallel request already took it, n is 0 and this one loses.
-	n, err := s.db.Exec(ctx, `DELETE FROM discord_link_codes WHERE code_hash = ?`, codeHash)
-	if err != nil {
-		return "", err
-	}
-	if n == 0 {
-		return "", ledger.ErrNotFound
-	}
-	return rows[0].String("member_id"), nil
 }
 
 // ---- Sessions ---------------------------------------------------------------
@@ -244,7 +185,7 @@ func scanMember(r Row) (ledger.Member, error) {
 	}
 	return ledger.Member{
 		ID: r.String("id"), HouseholdID: r.String("household_id"), Name: r.String("name"),
-		Role: ledger.Role(r.String("role")), Username: r.String("username"), DiscordID: r.String("discord_id"),
+		Role: ledger.Role(r.String("role")), Username: r.String("username"),
 		CreatedAt: created,
 	}, nil
 }
