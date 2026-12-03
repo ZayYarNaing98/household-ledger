@@ -1,7 +1,8 @@
 # Run Household Ledger and PostgreSQL on your own machine. See docs/deploy.md.
 #
 #   cp .env.example .env    # set POSTGRES_PASSWORD
-#   make up                 # start; run it again to stop. The data is kept.
+#   make up                 # start
+#   make down               # stop; the data is kept
 #
 # Then open http://localhost:8080.
 

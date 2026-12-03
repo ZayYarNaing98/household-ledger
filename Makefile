@@ -4,18 +4,26 @@ include .env
 export
 endif
 
-.PHONY: up test lint build migrate init docker clean
+.PHONY: up down test lint build migrate init docker clean
 
 # make mangles # and $ in values from .env, so let compose read the password
 # from .env itself.
 COMPOSE = env -u POSTGRES_PASSWORD docker compose
 
-up: ## start the app and PostgreSQL in Docker, or stop them if the app is running
-	@if [ -n "$$($(COMPOSE) ps -q app)" ]; then \
-		$(COMPOSE) down && echo "Stopped. Your data is kept. Run 'make up' to start again."; \
-	else \
-		$(COMPOSE) up -d --build && echo "Running at http://localhost:$(or $(PORT),8080). Run 'make up' again to stop."; \
-	fi
+up: ## build and start the app and PostgreSQL in Docker; run again after code changes
+	$(COMPOSE) up -d --build
+	@for i in $$(seq 20); do \
+		addr=$$($(COMPOSE) port app 8080 2>/dev/null); \
+		if [ -n "$$addr" ] && curl -fs -o /dev/null "http://$$addr/healthz"; then \
+			echo "Running at http://localhost:$(or $(PORT),8080). Run 'make down' to stop."; exit 0; \
+		fi; \
+		sleep 1; \
+	done; \
+	$(COMPOSE) logs --tail 5 app; \
+	echo "The app did not start (see the log above). Try 'make down', then 'make up'."; exit 1
+
+down: ## stop the app and PostgreSQL; the data is kept
+	$(COMPOSE) down
 
 test: ## run all tests with the race detector
 	go test -race ./...

@@ -26,7 +26,7 @@ make init NAME=Home ADMIN=Alex     # creates the database and asks for Alex's pa
 make up                            # open http://localhost:8080 and sign in as "alex"
 ```
 
-`make up` is an on/off switch: run it again to stop the app and PostgreSQL. The data is kept. After changing code, run it twice to rebuild and restart.
+`make down` stops the app and PostgreSQL and keeps the data. After changing code, run `make up` again to rebuild and restart.
 
 The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
 
