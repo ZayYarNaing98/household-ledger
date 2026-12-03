@@ -39,22 +39,18 @@ func run() error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
-	db, closeDB, err := app.OpenDB(cfg)
+	db, closeDB, err := app.OpenDB(ctx, cfg)
 	if err != nil {
 		return err
 	}
 	defer closeDB()
 
-	// A local SQLite file is migrated on start so `make dev` just works.
-	// D1 is migrated explicitly with `hlctl migrate`.
-	if cfg.Store == "sqlite" {
-		applied, err := app.Migrate(ctx, db)
-		if err != nil {
-			return err
-		}
-		for _, name := range applied {
-			log.Info("applied migration", "name", name)
-		}
+	applied, err := app.Migrate(ctx, db)
+	if err != nil {
+		return err
+	}
+	for _, name := range applied {
+		log.Info("applied migration", "name", name)
 	}
 
 	svc := ledger.NewService(store.New(db))

@@ -13,9 +13,7 @@ import (
 // yet, in file-name order, and records it in schema_migrations. It returns
 // the names it applied.
 //
-// D1's HTTP API has no multi-request transactions, so a migration that fails
-// halfway is not rolled back. Keep each file small and re-runnable where you
-// can (CREATE TABLE IF NOT EXISTS is not used for 0001 so mistakes are loud).
+// Each file runs in its own transaction, so one that fails leaves nothing behind.
 func Migrate(ctx context.Context, db DB, migrations fs.FS) ([]string, error) {
 	if _, err := db.Exec(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
 		version    TEXT PRIMARY KEY,
@@ -48,15 +46,19 @@ func Migrate(ctx context.Context, db DB, migrations fs.FS) ([]string, error) {
 		if err != nil {
 			return applied, err
 		}
-		for i, stmt := range SplitStatements(string(body)) {
-			if _, err := db.Exec(ctx, stmt); err != nil {
-				return applied, fmt.Errorf("%s statement %d: %w", name, i+1, err)
+		err = db.Tx(ctx, func(tx Runner) error {
+			for i, stmt := range SplitStatements(string(body)) {
+				if _, err := tx.Exec(ctx, stmt); err != nil {
+					return fmt.Errorf("statement %d: %w", i+1, err)
+				}
 			}
-		}
-		if _, err := db.Exec(ctx,
-			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
-			name, formatTime(time.Now())); err != nil {
-			return applied, fmt.Errorf("record %s: %w", name, err)
+			_, err := tx.Exec(ctx,
+				`INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`,
+				name, formatTime(time.Now()))
+			return err
+		})
+		if err != nil {
+			return applied, fmt.Errorf("%s: %w", name, err)
 		}
 		applied = append(applied, name)
 	}

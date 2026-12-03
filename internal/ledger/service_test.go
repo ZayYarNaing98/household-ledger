@@ -8,23 +8,14 @@ import (
 
 	"github.com/ZayYarNaing98/household-ledger/internal/ledger"
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
-	"github.com/ZayYarNaing98/household-ledger/internal/store/sqlite"
-	"github.com/ZayYarNaing98/household-ledger/migrations"
+	"github.com/ZayYarNaing98/household-ledger/internal/store/storetest"
 )
 
-// newService returns a Service on a fresh in-memory SQLite database with the
+// newService returns a Service on a fresh database (see storetest) with the
 // clock fixed at 2026-11-30 10:00 UTC.
 func newService(t *testing.T) *ledger.Service {
 	t.Helper()
-	db, err := sqlite.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { db.Close() })
-	if _, err := store.Migrate(context.Background(), db, migrations.FS); err != nil {
-		t.Fatal(err)
-	}
-	svc := ledger.NewService(store.New(db))
+	svc := ledger.NewService(store.New(storetest.Open(t)))
 	svc.SetClock(func() time.Time { return time.Date(2026, 11, 30, 10, 0, 0, 0, time.UTC) })
 	return svc
 }

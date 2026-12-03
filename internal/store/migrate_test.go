@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/ZayYarNaing98/household-ledger/internal/store"
-	"github.com/ZayYarNaing98/household-ledger/internal/store/sqlite"
+	"github.com/ZayYarNaing98/household-ledger/internal/store/storetest"
 	"github.com/ZayYarNaing98/household-ledger/migrations"
 )
 
@@ -23,11 +23,7 @@ CREATE TABLE b (
 }
 
 func TestMigrateIsIdempotent(t *testing.T) {
-	db, err := sqlite.Open(":memory:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
+	db := storetest.OpenEmpty(t)
 	ctx := context.Background()
 
 	first, err := store.Migrate(ctx, db, migrations.FS)

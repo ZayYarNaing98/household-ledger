@@ -34,14 +34,14 @@ func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
 }
 
 // isHTTPS is true for direct TLS and behind a proxy that terminates TLS
-// (Cloudflare Tunnel sets X-Forwarded-Proto: https). On plain
+// (the proxy must set X-Forwarded-Proto: https). On plain
 // http://localhost the cookie is sent without Secure so local dev works.
 func isHTTPS(r *http.Request) bool {
 	return r.TLS != nil || r.Header.Get("X-Forwarded-Proto") == "https"
 }
 
 // clientIP returns the caller's IP for rate limiting. Behind a proxy, set
-// Options.ClientIPHeader (e.g. "CF-Connecting-IP") so every visitor is not
+// Options.ClientIPHeader (e.g. "X-Real-IP") so every visitor is not
 // counted as the proxy. Only set it when the proxy always overwrites that
 // header; otherwise callers could forge it.
 func (s *Server) clientIP(r *http.Request) string {

@@ -1,35 +1,46 @@
 // Package store implements ledger.Store with SQL that runs on both SQLite and
-// Cloudflare D1 (which is SQLite underneath).
+// PostgreSQL.
 //
-// The two databases are reached very differently (a local file vs an HTTPS
-// API), so the SQL lives here once and talks to a small DB interface. The
-// sqlite and d1 sub-packages each implement DB.
+// The SQL lives here once and talks to a small DB interface. The sqlite and
+// postgres sub-packages each open one, sharing the code in sqldb.
 package store
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
 	"strconv"
 	"time"
 )
 
-// DB runs SQL. Arguments are bound to ? placeholders in order.
+// ErrUnique matches (with errors.Is) an error from breaking a UNIQUE constraint.
+var ErrUnique = errors.New("unique constraint violation")
+
+// Runner runs SQL. Arguments are bound to ? placeholders in order.
 //
-// To stay portable to D1's HTTP API, callers only pass string and int64
-// arguments and never nil. Optional text is written as an empty string and
+// To keep the SQL portable, callers only pass string and int64 arguments and
+// never nil. Optional text is written as an empty string and
 // turned into NULL in the SQL:
 //
 //	INSERT INTO t (note) VALUES (NULLIF(?, ''))
-type DB interface {
+type Runner interface {
 	// Exec runs a statement and returns the number of rows it changed.
 	Exec(ctx context.Context, query string, args ...any) (int64, error)
 	// Query runs a statement and returns its rows as column-name maps.
 	Query(ctx context.Context, query string, args ...any) ([]Row, error)
 }
 
+// DB is a database that can also group statements in a transaction.
+type DB interface {
+	Runner
+	// Tx commits if fn returns nil and rolls back otherwise. fn must only use
+	// the Runner it is given.
+	Tx(ctx context.Context, fn func(Runner) error) error
+}
+
 // Row is one result row keyed by column name. Values are whatever the driver
-// produced: string, int64, float64, json.Number, []byte or nil.
+// produced: string, int64, float64, []byte or nil. (PostgreSQL returns SUM of a
+// BIGINT as numeric, which arrives as a string.)
 type Row map[string]any
 
 // String returns a column as text; NULL becomes "".
@@ -57,8 +68,6 @@ func (r Row) Int(col string) (int64, error) {
 		return int64(v), nil
 	case float64:
 		return int64(v), nil
-	case json.Number:
-		return v.Int64()
 	case string:
 		return strconv.ParseInt(v, 10, 64)
 	case []byte:

@@ -1,5 +1,5 @@
 // Package migrations embeds the SQL schema files so the binary can apply them
-// to SQLite or Cloudflare D1 without shipping the .sql files separately.
+// to SQLite or PostgreSQL without shipping the .sql files separately.
 package migrations
 
 import "embed"

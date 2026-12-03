@@ -1,8 +1,8 @@
 # Household Ledger
 
-A small, open-source app for recording a family's daily income and expenses. A Go HTTP server stores data in [Cloudflare D1](https://developers.cloudflare.com/d1/) (or a local SQLite file) and exposes a JSON API for the web UI and scripts.
+A small, open-source app for recording a family's daily income and expenses. A Go HTTP server stores data in [PostgreSQL](https://www.postgresql.org/) (or a local SQLite file) and exposes a JSON API for the web UI and scripts.
 
-Status: early but usable: web UI with sign-in, REST API, D1 and SQLite storage, and an admin CLI (see [Roadmap](#roadmap)).
+Status: early but usable: web UI with sign-in, REST API, PostgreSQL and SQLite storage, and an admin CLI (see [Roadmap](#roadmap)).
 
 ## Features
 
@@ -42,11 +42,11 @@ curl -s "localhost:8080/api/v1/summary?period=month" -H "Authorization: Bearer $
 
 Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `go run ./cmd/hlctl set-password -username sam`.
 
-## Hosting for free with Cloudflare
+## Hosting
 
-Run the app on a machine you already have, keep the data in Cloudflare D1, and publish it at your own hostname through a Cloudflare Tunnel, all on free plans. `docker compose up -d` starts the app and the tunnel together. Step-by-step guide: [docs/deploy-cloudflare.md](docs/deploy-cloudflare.md).
+`docker compose up -d` runs the app and its PostgreSQL database on your own machine, at `http://localhost:8080`. Setup, access from other devices, HTTPS and backups: [docs/deploy.md](docs/deploy.md).
 
-To only switch local development to D1: set `STORE=d1` and the three `CF_` values in `.env` (the API token needs just **D1 Edit**), then `make init` and `make dev`.
+To use PostgreSQL in local development: set `STORE=postgres` and `DATABASE_URL` in `.env`, then `make init` and `make dev`.
 
 ## API
 
@@ -89,14 +89,16 @@ cmd/hlctl          admin CLI: init, add-member, set-password, migrate
 internal/ledger    domain types and business rules (no HTTP or SQL)
 internal/store     SQL implementation of ledger.Store, migration runner
   sqlite/          local SQLite adapter (pure Go)
-  d1/              Cloudflare D1 REST API adapter
+  postgres/        PostgreSQL adapter (pgx)
+  sqldb/           database/sql code both adapters share
+  storetest/       throwaway databases for tests
 internal/httpapi   JSON handlers, auth and logging middleware
 internal/config    environment variables
 web/static         browser UI (HTML, CSS, JS), embedded with go:embed
 migrations         numbered .sql files, embedded in the binaries
 ```
 
-`ledger.Service` holds every rule, and the API calls it. Storage sits behind the `ledger.Store` interface, and the SQL is written once for both SQLite and D1.
+`ledger.Service` holds every rule, and the API calls it. Storage sits behind the `ledger.Store` interface, and the SQL is written once for both SQLite and PostgreSQL.
 
 ## Development
 
@@ -108,8 +110,8 @@ make build   # bin/server and bin/hlctl
 
 ## Roadmap
 
-1. Setup: repo, CI, D1 database, first migration ✅
-2. Core API: service, SQLite and D1 stores, REST endpoints, tests ✅
+1. Setup: repo, CI, first migration ✅
+2. Core API: service, SQLite and PostgreSQL stores, REST endpoints, tests ✅
 3. Web UI: embedded dashboard, light, dark and system themes ✅
 4. Username and password sign-in, free hosting guide ✅
 5. Public v0.1: CSV export, budgets, release

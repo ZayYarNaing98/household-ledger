@@ -16,7 +16,7 @@ type Options struct {
 	// UI is the browser app's files, served at "/". Nil serves no UI.
 	UI fs.FS
 	// ClientIPHeader names a header holding the visitor's IP when behind a
-	// proxy, e.g. "CF-Connecting-IP" for Cloudflare. Empty uses the TCP peer.
+	// proxy, e.g. "X-Real-IP" for nginx. Empty uses the TCP peer.
 	ClientIPHeader string
 }
 
