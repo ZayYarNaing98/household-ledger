@@ -7,7 +7,7 @@ Thanks for helping. This project is also a place to learn Go, so questions in is
 ```sh
 cp .env.example .env              # then set POSTGRES_PASSWORD in .env
 make init NAME=Home ADMIN=You     # asks for a password
-make up                           # starts the app; run it again to stop
+make up                           # starts the app; make down stops it
 make test                         # needs Go
 ```
 

@@ -57,16 +57,15 @@ location / {
 ## Starting and stopping
 
 ```sh
-make up      # start, or stop if it is running
+make up      # build and start (docker compose up -d --build)
+make down    # stop, keeping the data (docker compose down)
 ```
-
-Stopping keeps the data. In scripts, use `docker compose up -d --build` and `docker compose down`, which always do the same thing.
 
 ## Updating
 
 ```sh
 git pull
-docker compose up -d --build
+make up
 ```
 
 New database migrations are applied when the app starts.
