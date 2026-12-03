@@ -201,3 +201,29 @@ func TestChangePasswordOverHTTP(t *testing.T) {
 		t.Fatalf("after change: %d", status)
 	}
 }
+
+func TestInviteOverHTTP(t *testing.T) {
+	f := newFixture(t)
+	admin, householdID := f.newHousehold(t, "alex")
+	var inv struct{ Code string }
+	if status := f.call(t, "POST", "/api/v1/invites", admin, nil, &inv); status != http.StatusCreated || inv.Code == "" {
+		t.Fatalf("invite: %d %+v", status, inv)
+	}
+	b := f.browser(t)
+	resp := post(t, b, f.srv.URL+"/api/v1/join", map[string]string{
+		"invite_code": inv.Code, "name": "Sam", "username": "sam", "password": "long enough pw",
+	})
+	if resp.StatusCode != http.StatusCreated {
+		t.Fatalf("join: %d", resp.StatusCode)
+	}
+	if status := get(t, b, f.srv.URL+"/api/v1/me"); status != http.StatusOK {
+		t.Fatalf("after joining: %d", status)
+	}
+	sam, err := f.svc.MemberByUsername(t.Context(), "sam")
+	if err != nil || sam.HouseholdID != householdID {
+		t.Fatalf("sam = %+v, %v", sam, err)
+	}
+	if resp := post(t, b, f.srv.URL+"/api/v1/invites", nil); resp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member inviting: %d, want 403", resp.StatusCode)
+	}
+}

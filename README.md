@@ -43,7 +43,7 @@ curl -s -b cookies.txt localhost:8080/api/v1/transactions \
 curl -s -b cookies.txt "localhost:8080/api/v1/summary?period=month"
 ```
 
-Registering never joins an existing household. To add a person to yours: `docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `docker compose run --rm -it --entrypoint hlctl app set-password -username sam`.
+To add a person to your household, open your account (your username, top right) and choose **Create invite code**. They enter it when creating their account. Without a code, a new account always gets its own household. You can also add someone from the command line: `docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `docker compose run --rm -it --entrypoint hlctl app set-password -username sam`.
 
 ## Hosting
 
@@ -59,6 +59,8 @@ To run without Docker, use Go 1.27 or later: `go run ./cmd/hlctl init -name Home
 | --- | --- | --- |
 | GET | `/healthz` | liveness check (no auth) |
 | POST | `/api/v1/register` | `{"name", "household_name", "username", "password"}`, optional `currency`, `timezone` → creates an account with its own household and sets the session cookie |
+| POST | `/api/v1/join` | `{"invite_code", "name", "username", "password"}` → creates an account in the household that made the code and sets the session cookie |
+| POST | `/api/v1/invites` | admins only: a one-time invite code, valid for 7 days; replaces the earlier one |
 | POST | `/api/v1/login` | `{"username", "password"}` → sets the session cookie |
 | POST | `/api/v1/logout` | ends this browser's session |
 | POST | `/api/v1/password` | `{"current_password", "new_password"}`; signs out other devices |

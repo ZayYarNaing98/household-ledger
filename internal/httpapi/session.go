@@ -61,7 +61,20 @@ func (s *Server) clientIP(r *http.Request) string {
 // and signs them in. Open to anyone who can reach the server.
 func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	var in ledger.NewHousehold
-	if err := decode(w, r, &in); err != nil {
+	s.signUp(w, r, &in, func() (ledger.Session, error) { return s.svc.Register(r.Context(), in) })
+}
+
+// POST /api/v1/join → creates an account in an existing household, using an
+// invite code from its admin, and signs them in.
+func (s *Server) join(w http.ResponseWriter, r *http.Request) {
+	var in ledger.JoinRequest
+	s.signUp(w, r, &in, func() (ledger.Session, error) { return s.svc.Join(r.Context(), in) })
+}
+
+// signUp decodes the body into in, applies the sign-up limit, and signs the
+// new member in. The limit also stops people from guessing invite codes.
+func (s *Server) signUp(w http.ResponseWriter, r *http.Request, in any, create func() (ledger.Session, error)) {
+	if err := decode(w, r, in); err != nil {
 		s.fail(w, r, err)
 		return
 	}
@@ -71,13 +84,27 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.registerByIP.Fail(ip)
-	sess, err := s.svc.Register(r.Context(), in)
+	sess, err := create()
 	if err != nil {
 		s.fail(w, r, err)
 		return
 	}
 	s.setSessionCookie(w, r, sess)
 	writeJSON(w, http.StatusCreated, map[string]any{"member": sess.Member, "expires_at": sess.ExpiresAt})
+}
+
+// POST /api/v1/invites → a one-time code for joining the caller's household.
+func (s *Server) createInvite(w http.ResponseWriter, r *http.Request, actor ledger.Member) {
+	code, expires, err := s.svc.NewInvite(r.Context(), actor)
+	if errors.Is(err, ledger.ErrForbidden) {
+		writeError(w, http.StatusForbidden, "forbidden", "only an admin can invite people")
+		return
+	}
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"code": code, "expires_at": expires})
 }
 
 type loginRequest struct {

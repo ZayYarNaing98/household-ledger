@@ -128,6 +128,35 @@ func (s *Store) SetCredentials(ctx context.Context, memberID, username, password
 	return nil
 }
 
+// ---- Invites ----------------------------------------------------------------
+
+func (s *Store) SetInvite(ctx context.Context, householdID, codeHash string, expires time.Time) error {
+	_, err := s.db.Exec(ctx,
+		`INSERT INTO invites (household_id, code_hash, expires_at) VALUES (?, ?, ?)
+		 ON CONFLICT (household_id) DO UPDATE SET code_hash = excluded.code_hash, expires_at = excluded.expires_at`,
+		householdID, codeHash, formatTime(expires))
+	return err
+}
+
+func (s *Store) JoinHousehold(ctx context.Context, codeHash string, now time.Time, m ledger.Member, passwordHash string) (ledger.Member, error) {
+	err := s.db.Tx(ctx, func(tx Runner) error {
+		// Deleting first means that of two people using a code at once, only
+		// one gets a row back.
+		rows, err := tx.Query(ctx,
+			`DELETE FROM invites WHERE code_hash = ? AND expires_at > ? RETURNING household_id`,
+			codeHash, formatTime(now))
+		if err != nil {
+			return err
+		}
+		if len(rows) == 0 {
+			return ledger.ErrNotFound
+		}
+		m.HouseholdID = rows[0].String("household_id")
+		return insertMember(ctx, tx, m, passwordHash)
+	})
+	return m, err
+}
+
 // ---- Sessions ---------------------------------------------------------------
 
 func (s *Store) CreateSession(ctx context.Context, tokenHash, memberID string, created, expires time.Time) error {

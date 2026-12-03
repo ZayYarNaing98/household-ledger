@@ -24,6 +24,14 @@ type Store interface {
 	// ErrUsernameTaken if another member already has the username.
 	CreateMember(ctx context.Context, m Member, passwordHash string) error
 	GetMember(ctx context.Context, id string) (Member, error)
+
+	// SetInvite stores a household's invite code, replacing its earlier one.
+	SetInvite(ctx context.Context, householdID, codeHash string, expires time.Time) error
+	// JoinHousehold uses up an unexpired invite code and stores m in its
+	// household, all or nothing. It returns m with HouseholdID set,
+	// ErrNotFound for a bad code, or ErrUsernameTaken.
+	JoinHousehold(ctx context.Context, codeHash string, now time.Time, m Member, passwordHash string) (Member, error)
+
 	// MemberByUsername returns the member and their password hash.
 	MemberByUsername(ctx context.Context, username string) (Member, string, error)
 	// SetCredentials sets a member's username and password hash. It returns
