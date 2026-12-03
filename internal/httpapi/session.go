@@ -57,6 +57,29 @@ func (s *Server) clientIP(r *http.Request) string {
 	return host
 }
 
+// POST /api/v1/register → creates a household with the caller as its admin
+// and signs them in. Open to anyone who can reach the server.
+func (s *Server) register(w http.ResponseWriter, r *http.Request) {
+	var in ledger.NewHousehold
+	if err := decode(w, r, &in); err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	ip := s.clientIP(r)
+	if s.registerByIP.Blocked(ip) {
+		writeError(w, http.StatusTooManyRequests, "rate_limited", "too many sign-up attempts; try again in an hour")
+		return
+	}
+	s.registerByIP.Fail(ip)
+	sess, err := s.svc.Register(r.Context(), in)
+	if err != nil {
+		s.fail(w, r, err)
+		return
+	}
+	s.setSessionCookie(w, r, sess)
+	writeJSON(w, http.StatusCreated, map[string]any{"member": sess.Member, "expires_at": sess.ExpiresAt})
+}
+
 type loginRequest struct {
 	Username string `json:"username"`
 	Password string `json:"password"`

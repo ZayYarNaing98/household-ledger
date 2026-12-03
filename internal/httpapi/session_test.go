@@ -2,7 +2,6 @@ package httpapi_test
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/cookiejar"
@@ -51,13 +50,69 @@ func get(t *testing.T, c *http.Client, url string) int {
 // newLogin creates a household whose admin signs in as alex.
 func (f *fixture) newLogin(t *testing.T) {
 	t.Helper()
-	ctx := context.Background()
-	_, admin, _, err := f.svc.CreateHousehold(ctx, ledger.NewHousehold{Name: "Home", AdminName: "Alex"})
+	f.newHousehold(t, "alex")
+}
+
+func registration(username string) map[string]string {
+	return map[string]string{
+		"household_name": "Home", "name": "Alex", "username": username, "password": "long enough pw",
+		"currency": "MMK", "timezone": "Asia/Yangon",
+	}
+}
+
+func TestRegisterSignsIn(t *testing.T) {
+	f := newFixture(t)
+	b := f.browser(t)
+	if resp := post(t, b, f.srv.URL+"/api/v1/register", registration("alex")); resp.StatusCode != http.StatusCreated {
+		t.Fatalf("register: %d", resp.StatusCode)
+	}
+	resp, err := b.Get(f.srv.URL + "/api/v1/me")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.svc.SetCredentials(ctx, admin.ID, "alex", "long enough pw"); err != nil {
+	defer resp.Body.Close()
+	var me struct {
+		Member    ledger.Member
+		Household ledger.Household
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&me); err != nil {
 		t.Fatal(err)
+	}
+	if me.Member.Username != "alex" || !me.Member.IsAdmin() || me.Household.Currency != "MMK" || me.Household.Timezone != "Asia/Yangon" {
+		t.Fatalf("me = %+v", me)
+	}
+	// The same username again, even from someone else, is refused.
+	if resp := post(t, f.browser(t), f.srv.URL+"/api/v1/register", registration("ALEX")); resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("taken username: %d, want 400", resp.StatusCode)
+	}
+}
+
+func TestRegisterRateLimit(t *testing.T) {
+	f := newFixture(t)
+	b := f.browser(t)
+	for i := range 20 {
+		if resp := post(t, b, f.srv.URL+"/api/v1/register", registration("x")); resp.StatusCode != http.StatusBadRequest {
+			t.Fatalf("attempt %d: %d, want 400", i+1, resp.StatusCode)
+		}
+	}
+	if resp := post(t, b, f.srv.URL+"/api/v1/register", registration("alex")); resp.StatusCode != http.StatusTooManyRequests {
+		t.Fatalf("after 20 attempts: %d, want 429", resp.StatusCode)
+	}
+}
+
+// A session token only works as a cookie: there is no Authorization header login.
+func TestBearerNotAccepted(t *testing.T) {
+	f := newFixture(t)
+	token, _ := f.newHousehold(t, "alex")
+	req, _ := http.NewRequest("GET", f.srv.URL+"/api/v1/me", nil)
+	req.Header.Set("Authorization", "Bearer "+token)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("bearer: %d, want 401", resp.StatusCode)
 	}
 }
 

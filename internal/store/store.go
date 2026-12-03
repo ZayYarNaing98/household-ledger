@@ -23,11 +23,20 @@ var _ ledger.Store = (*Store)(nil)
 
 // ---- Households -------------------------------------------------------------
 
-func (s *Store) CreateHousehold(ctx context.Context, h ledger.Household) error {
-	_, err := s.db.Exec(ctx,
-		`INSERT INTO households (id, name, currency, timezone, created_at) VALUES (?, ?, ?, ?, ?)`,
-		h.ID, h.Name, h.Currency, h.Timezone, formatTime(h.CreatedAt))
-	return err
+func (s *Store) CreateHousehold(ctx context.Context, h ledger.Household, cats []ledger.Category, admin ledger.Member, passwordHash string) error {
+	return s.db.Tx(ctx, func(tx Runner) error {
+		if _, err := tx.Exec(ctx,
+			`INSERT INTO households (id, name, currency, timezone, created_at) VALUES (?, ?, ?, ?, ?)`,
+			h.ID, h.Name, h.Currency, h.Timezone, formatTime(h.CreatedAt)); err != nil {
+			return err
+		}
+		for _, c := range cats {
+			if err := insertCategory(ctx, tx, c); err != nil {
+				return err
+			}
+		}
+		return insertMember(ctx, tx, admin, passwordHash)
+	})
 }
 
 func (s *Store) GetHousehold(ctx context.Context, id string) (ledger.Household, error) {
@@ -61,16 +70,19 @@ func memberColsOf(p string) string {
 
 var memberCols = memberColsOf("")
 
-func (s *Store) CreateMember(ctx context.Context, m ledger.Member, tokenHash string) error {
-	_, err := s.db.Exec(ctx,
-		`INSERT INTO members (id, household_id, name, role, api_token_hash, created_at)
-		 VALUES (?, ?, ?, ?, NULLIF(?, ''), ?)`,
-		m.ID, m.HouseholdID, m.Name, string(m.Role), tokenHash, formatTime(m.CreatedAt))
-	return err
+func (s *Store) CreateMember(ctx context.Context, m ledger.Member, passwordHash string) error {
+	return insertMember(ctx, s.db, m, passwordHash)
 }
 
-func (s *Store) MemberByTokenHash(ctx context.Context, tokenHash string) (ledger.Member, error) {
-	return s.oneMember(ctx, `SELECT `+memberCols+` FROM members WHERE api_token_hash = ?`, tokenHash)
+func insertMember(ctx context.Context, db Runner, m ledger.Member, passwordHash string) error {
+	_, err := db.Exec(ctx,
+		`INSERT INTO members (id, household_id, name, role, username, password_hash, created_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		m.ID, m.HouseholdID, m.Name, string(m.Role), m.Username, passwordHash, formatTime(m.CreatedAt))
+	if errors.Is(err, ErrUnique) {
+		return ledger.ErrUsernameTaken // IDs are random, so it can only be the username
+	}
+	return err
 }
 
 func (s *Store) GetMember(ctx context.Context, id string) (ledger.Member, error) {
@@ -196,7 +208,11 @@ func scanMember(r Row) (ledger.Member, error) {
 const categoryCols = `id, household_id, name, kind, COALESCE(icon, '') AS icon, COALESCE(color, '') AS color`
 
 func (s *Store) CreateCategory(ctx context.Context, c ledger.Category) error {
-	_, err := s.db.Exec(ctx,
+	return insertCategory(ctx, s.db, c)
+}
+
+func insertCategory(ctx context.Context, db Runner, c ledger.Category) error {
+	_, err := db.Exec(ctx,
 		`INSERT INTO categories (id, household_id, name, kind, icon, color)
 		 VALUES (?, ?, ?, ?, NULLIF(?, ''), NULLIF(?, ''))`,
 		c.ID, c.HouseholdID, c.Name, string(c.Kind), c.Icon, c.Color)

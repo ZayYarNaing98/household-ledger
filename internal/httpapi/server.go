@@ -29,20 +29,24 @@ type Server struct {
 	// Failed sign-ins are limited per IP and per username.
 	loginByIP   *failureLimiter
 	loginByUser *failureLimiter
+	// Every sign-up attempt counts, successful or not.
+	registerByIP *failureLimiter
 }
 
 // New returns the API and UI as one http.Handler.
 func New(svc *ledger.Service, log *slog.Logger, opts Options) http.Handler {
 	s := &Server{
 		svc: svc, log: log, opts: opts,
-		loginByIP:   newFailureLimiter(20, 15*time.Minute),
-		loginByUser: newFailureLimiter(5, 15*time.Minute),
+		loginByIP:    newFailureLimiter(20, 15*time.Minute),
+		loginByUser:  newFailureLimiter(5, 15*time.Minute),
+		registerByIP: newFailureLimiter(20, time.Hour),
 	}
 	mux := http.NewServeMux()
 
 	// Go 1.22+ patterns: "METHOD /path/{wildcard}".
 	mux.HandleFunc("GET /healthz", s.healthz)
 
+	mux.HandleFunc("POST /api/v1/register", s.register)
 	mux.HandleFunc("POST /api/v1/login", s.login)
 	mux.HandleFunc("POST /api/v1/logout", s.logout)
 	mux.HandleFunc("POST /api/v1/password", s.authed(s.changePassword))

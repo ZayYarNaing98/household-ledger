@@ -15,7 +15,6 @@ const (
 	maxPasswordLen = 128 // caps hashing work per request
 	// SessionTTL is how long a login lasts before signing in again.
 	SessionTTL     = 30 * 24 * time.Hour
-	sessionPrefix  = "hls_"
 	minUsernameLen = 3
 	maxUsernameLen = 32
 )
@@ -66,10 +65,7 @@ func (s *Service) SetCredentials(ctx context.Context, memberID, username, passwo
 		return Member{}, err
 	}
 	if err := s.store.SetCredentials(ctx, m.ID, username, HashPassword(password)); err != nil {
-		if errors.Is(err, ErrUsernameTaken) {
-			return Member{}, invalid("username", "%q is already taken", username)
-		}
-		return Member{}, err
+		return Member{}, usernameError(err, username)
 	}
 	if err := s.store.DeleteMemberSessions(ctx, m.ID); err != nil {
 		return Member{}, err
@@ -123,7 +119,7 @@ func (s *Service) Login(ctx context.Context, username, password string) (Session
 
 func (s *Service) newSession(ctx context.Context, m Member) (Session, error) {
 	now := s.now().UTC()
-	token := sessionPrefix + strings.TrimPrefix(NewToken(), tokenPrefix)
+	token := newSessionToken()
 	expires := now.Add(SessionTTL)
 	if err := s.store.CreateSession(ctx, HashToken(token), m.ID, now, expires); err != nil {
 		return Session{}, err

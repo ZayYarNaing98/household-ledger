@@ -2,6 +2,7 @@ package ledger_test
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"testing"
 	"time"
@@ -20,10 +21,12 @@ func newService(t *testing.T) *ledger.Service {
 	return svc
 }
 
+// household creates a household and returns its admin, with a random username.
 func household(t *testing.T, svc *ledger.Service, tz string) ledger.Member {
 	t.Helper()
-	_, admin, _, err := svc.CreateHousehold(context.Background(), ledger.NewHousehold{
-		Name: "Home", AdminName: "Alex", Timezone: tz,
+	_, admin, err := svc.CreateHousehold(context.Background(), ledger.NewHousehold{
+		HouseholdName: "Home", Timezone: tz,
+		Name: "Alex", Username: "u" + rand.Text(), Password: "long enough pw",
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -156,11 +159,11 @@ func TestPermissions(t *testing.T) {
 	svc := newService(t)
 	ctx := context.Background()
 	admin := household(t, svc, "UTC")
-	sam, _, err := svc.AddMember(ctx, admin.HouseholdID, "Sam", ledger.RoleMember)
+	sam, err := svc.AddMember(ctx, ledger.NewMember{HouseholdID: admin.HouseholdID, Name: "Sam", Username: "sam", Password: "long enough pw"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	jo, _, err := svc.AddMember(ctx, admin.HouseholdID, "Jo", ledger.RoleMember)
+	jo, err := svc.AddMember(ctx, ledger.NewMember{HouseholdID: admin.HouseholdID, Name: "Jo", Username: "jo.", Password: "long enough pw"})
 	if err != nil {
 		t.Fatal(err)
 	}

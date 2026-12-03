@@ -5,13 +5,11 @@
 // API is always set with textContent, never innerHTML, so notes cannot inject markup.
 'use strict';
 
-const TOKEN_KEY = 'hl-token';
 const THEME_KEY = 'hl-theme';
 
 const $ = (sel) => document.querySelector(sel);
 
 const state = {
-  token: localStorage.getItem(TOKEN_KEY), // only when signed in with an API token
   me: null,              // the signed-in member
   household: null,
   members: new Map(),    // id -> member
@@ -62,9 +60,8 @@ class APIError extends Error {
   }
 }
 
-async function api(path, { method = 'GET', body, token = state.token } = {}) {
+async function api(path, { method = 'GET', body } = {}) {
   const headers = {};
-  if (token) headers.Authorization = `Bearer ${token}`; // otherwise the session cookie is used
   if (body) headers['Content-Type'] = 'application/json';
   let res;
   try {
@@ -163,9 +160,20 @@ function toast(text, actionLabel, action) {
 
 // ---- Sign in / out ---------------------------------------------------------
 
+// showAuthForm switches the signed-out page between signing in and registering.
+function showAuthForm(register) {
+  $('#signin-form').hidden = register;
+  $('#forgot-hint').hidden = register;
+  $('#register-form').hidden = !register;
+  $('#signin-error').hidden = true;
+  $('#register-error').hidden = true;
+  $('#auth-switch').textContent = register ? 'I already have an account' : 'Create an account';
+}
+
 function showSignIn(message) {
   $('#app').hidden = true;
   $('#signin').hidden = false;
+  showAuthForm(false);
   const err = $('#signin-error');
   err.hidden = !message;
   err.textContent = message || '';
@@ -173,11 +181,7 @@ function showSignIn(message) {
 }
 
 async function signOut(message) {
-  if (!state.token) {
-    try { await api('/api/v1/logout', { method: 'POST' }); } catch { /* already signed out */ }
-  }
-  state.token = null;
-  localStorage.removeItem(TOKEN_KEY);
+  try { await api('/api/v1/logout', { method: 'POST' }); } catch { /* already signed out */ }
   $('#password').value = '';
   showSignIn(message);
 }
@@ -189,11 +193,8 @@ $('#signin-form').addEventListener('submit', async (e) => {
   try {
     await api('/api/v1/login', {
       method: 'POST',
-      token: null,
       body: { username: $('#username').value, password: $('#password').value },
     });
-    state.token = null;
-    localStorage.removeItem(TOKEN_KEY);
     $('#password').value = '';
     await start();
   } catch (err) {
@@ -205,19 +206,47 @@ $('#signin-form').addEventListener('submit', async (e) => {
   }
 });
 
-$('#token-form').addEventListener('submit', async (e) => {
+$('#auth-switch').addEventListener('click', () => {
+  const register = $('#register-form').hidden;
+  showAuthForm(register);
+  $(register ? '#reg-name' : '#username').focus();
+});
+
+function fillCurrencies() {
+  const names = new Intl.DisplayNames(undefined, { type: 'currency' });
+  $('#reg-currency').append(...Intl.supportedValuesOf('currency').map((code) =>
+    h('option', { value: code, selected: code === 'USD' }, `${code} – ${names.of(code)}`)));
+}
+fillCurrencies();
+
+$('#register-form').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const token = $('#token').value.trim();
+  const errBox = $('#register-error');
+  errBox.hidden = true;
+  if ($('#reg-password').value !== $('#reg-repeat').value) {
+    errBox.textContent = 'The passwords do not match.';
+    errBox.hidden = false;
+    return;
+  }
   const btn = e.submitter;
   btn.disabled = true;
   try {
-    await api('/api/v1/me', { token });
-    state.token = token;
-    localStorage.setItem(TOKEN_KEY, token);
-    $('#token').value = '';
+    await api('/api/v1/register', {
+      method: 'POST',
+      body: {
+        name: $('#reg-name').value,
+        household_name: $('#reg-household').value,
+        currency: $('#reg-currency').value,
+        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+        username: $('#reg-username').value,
+        password: $('#reg-password').value,
+      },
+    });
+    e.target.reset();
     await start();
   } catch (err) {
-    showSignIn(err.status === 401 ? 'That token was not accepted. Check you copied all of it.' : err.message);
+    errBox.textContent = err.message;
+    errBox.hidden = false;
   } finally {
     btn.disabled = false;
   }
@@ -501,14 +530,6 @@ function handleError(err) {
 // ---- Boot ------------------------------------------------------------------
 
 applyTheme(localStorage.getItem(THEME_KEY) || 'system');
-// Try the saved API token or the session cookie; show sign-in if neither works.
-start().catch((err) => {
-  if (err.status === 401) {
-    const hadToken = Boolean(state.token);
-    state.token = null;
-    localStorage.removeItem(TOKEN_KEY);
-    showSignIn(hadToken ? 'Your saved token is no longer valid. Please sign in again.' : '');
-  } else {
-    showSignIn(err.message);
-  }
-});
+localStorage.removeItem('hl-token'); // saved by older versions
+// Try the session cookie; show sign-in if it does not work.
+start().catch((err) => showSignIn(err.status === 401 ? '' : err.message));

@@ -114,19 +114,15 @@ func cmdInit(ctx context.Context, svc *ledger.Service, args []string) error {
 	if err != nil {
 		return err
 	}
-	h, m, token, err := svc.CreateHousehold(ctx, ledger.NewHousehold{
-		Name: *name, Currency: *currency, Timezone: *tz, AdminName: *admin,
+	h, m, err := svc.CreateHousehold(ctx, ledger.NewHousehold{
+		HouseholdName: *name, Currency: *currency, Timezone: *tz,
+		Name: *admin, Username: user, Password: password,
 	})
 	if err != nil {
 		return err
 	}
-	if password != "" {
-		if m, err = svc.SetCredentials(ctx, m.ID, user, password); err != nil {
-			return fmt.Errorf("household created, but setting the password failed: %w", err)
-		}
-	}
 	fmt.Printf("\nhousehold  %s (%s)\nadmin      %s (%s)\n", h.ID, h.Name, m.ID, m.Name)
-	printLogin(m, token)
+	printLogin(m)
 	return nil
 }
 
@@ -145,17 +141,14 @@ func cmdAddMember(ctx context.Context, svc *ledger.Service, args []string) error
 	if err != nil {
 		return err
 	}
-	m, token, err := svc.AddMember(ctx, *household, *name, ledger.Role(*role))
+	m, err := svc.AddMember(ctx, ledger.NewMember{
+		HouseholdID: *household, Name: *name, Role: ledger.Role(*role), Username: user, Password: password,
+	})
 	if err != nil {
 		return err
 	}
-	if password != "" {
-		if m, err = svc.SetCredentials(ctx, m.ID, user, password); err != nil {
-			return fmt.Errorf("member created, but setting the password failed: %w", err)
-		}
-	}
 	fmt.Printf("\nmember  %s (%s, %s)\n", m.ID, m.Name, m.Role)
-	printLogin(m, token)
+	printLogin(m)
 	return nil
 }
 
@@ -179,7 +172,7 @@ func cmdSetPassword(ctx context.Context, svc *ledger.Service, args []string) err
 		}
 		id = m.ID
 	}
-	password, err := askPassword(ledger.NormalizeUsername(*username), false)
+	password, err := askPassword(ledger.NormalizeUsername(*username))
 	if err != nil {
 		return err
 	}
@@ -191,8 +184,7 @@ func cmdSetPassword(ctx context.Context, svc *ledger.Service, args []string) err
 	return nil
 }
 
-// askLogin works out the username and asks for a password. An empty password
-// skips the login (the member then uses the API token or chat only).
+// askLogin works out the username and asks for a password.
 func askLogin(username, displayName string) (string, string, error) {
 	if username == "" {
 		username = suggestUsername(displayName)
@@ -201,7 +193,7 @@ func askLogin(username, displayName string) (string, string, error) {
 	if err := ledger.CheckUsername(username); err != nil {
 		return "", "", fmt.Errorf("%w (choose one with -username)", err)
 	}
-	password, err := askPassword(username, true)
+	password, err := askPassword(username)
 	return username, password, err
 }
 
@@ -213,37 +205,24 @@ func suggestUsername(name string) string {
 	return strings.Trim(u, ".-_")
 }
 
-func askPassword(username string, optional bool) (string, error) {
+func askPassword(username string) (string, error) {
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
 		// Non-interactive: read one line from stdin.
 		line, err := bufio.NewReader(os.Stdin).ReadString('\n')
 		if err != nil && line == "" {
-			if optional {
-				return "", nil
-			}
 			return "", errors.New("no password on stdin")
 		}
 		p := strings.TrimRight(line, "\r\n")
-		if p == "" && optional {
-			return "", nil
-		}
 		return p, ledger.CheckNewPassword(p)
 	}
 
-	hint := ""
-	if optional {
-		hint = " (leave empty to skip)"
-	}
 	for {
-		fmt.Printf("Password for %s%s: ", username, hint)
+		fmt.Printf("Password for %s: ", username)
 		first, err := term.ReadPassword(fd)
 		fmt.Println()
 		if err != nil {
 			return "", err
-		}
-		if len(first) == 0 && optional {
-			return "", nil
 		}
 		if err := ledger.CheckNewPassword(string(first)); err != nil {
 			fmt.Println(" ", err)
@@ -263,13 +242,7 @@ func askPassword(username string, optional bool) (string, error) {
 	}
 }
 
-func printLogin(m ledger.Member, token string) {
-	if m.Username != "" {
-		fmt.Printf("username   %s\n", m.Username)
-	}
-	fmt.Printf("api token  %s\n\n", token)
-	if m.Username != "" {
-		fmt.Println("Sign in at the web UI with the username and password.")
-	}
-	fmt.Println("The API token is for scripts and curl. Save it now: it is not shown again.")
+func printLogin(m ledger.Member) {
+	fmt.Printf("username   %s\n\n", m.Username)
+	fmt.Println("Sign in at the web UI with the username and password.")
 }

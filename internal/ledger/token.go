@@ -7,15 +7,15 @@ import (
 	"encoding/hex"
 )
 
-// tokenPrefix makes leaked tokens easy to spot in logs and secret scanners.
-const tokenPrefix = "hl_"
+// sessionPrefix makes leaked tokens easy to spot in logs and secret scanners.
+const sessionPrefix = "hls_"
 
-// NewToken returns a random API token. Show it to the user once; store only
-// HashToken(token).
-func NewToken() string {
+// newSessionToken returns a random session token. Give it to the browser;
+// store only HashToken(token).
+func newSessionToken() string {
 	b := make([]byte, 32)
 	_, _ = rand.Read(b)
-	return tokenPrefix + base64.RawURLEncoding.EncodeToString(b)
+	return sessionPrefix + base64.RawURLEncoding.EncodeToString(b)
 }
 
 // HashToken returns the hex SHA-256 of a token. A fast hash is fine here
