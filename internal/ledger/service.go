@@ -41,8 +41,8 @@ var defaultCategories = []struct {
 	{"Other", KindIncome},
 }
 
-// Service applies the ledger's rules. The web API, the CLI and chat adapters
-// all go through it, so a rule written here holds everywhere.
+// Service applies the ledger's rules. The web API and the CLI
+// both go through it, so a rule written here holds everywhere.
 //
 // Methods that act for a person take an actor Member. The actor's
 // HouseholdID is the only household those methods ever touch.
@@ -61,62 +61,94 @@ func (s *Service) SetClock(now func() time.Time) { s.now = now }
 
 // ---- Households and members -------------------------------------------------
 
-// NewHousehold is the input to CreateHousehold.
+// NewHousehold is the input to CreateHousehold and Register.
 type NewHousehold struct {
-	Name      string
-	Currency  string // default USD
-	Timezone  string // default UTC
-	AdminName string
+	HouseholdName string `json:"household_name"`
+	Currency      string `json:"currency"` // default USD
+	Timezone      string `json:"timezone"` // default UTC
+
+	// The first admin and their login.
+	Name     string `json:"name"`
+	Username string `json:"username"`
+	Password string `json:"password"`
 }
 
 // CreateHousehold creates a household, its default categories and its first
-// admin. It returns the admin's API token, which is shown only once.
-func (s *Service) CreateHousehold(ctx context.Context, in NewHousehold) (Household, Member, string, error) {
-	name, err := cleanName("name", in.Name)
+// admin, or nothing if any part fails.
+func (s *Service) CreateHousehold(ctx context.Context, in NewHousehold) (Household, Member, error) {
+	fail := func(err error) (Household, Member, error) { return Household{}, Member{}, err }
+
+	name, err := cleanName("household_name", in.HouseholdName)
 	if err != nil {
-		return Household{}, Member{}, "", err
+		return fail(err)
 	}
 	currency := strings.ToUpper(strings.TrimSpace(in.Currency))
 	if currency == "" {
 		currency = defaultCurrcy
 	}
 	if !currencyRE.MatchString(currency) {
-		return Household{}, Member{}, "", invalid("currency", "must be a 3-letter ISO 4217 code like USD")
+		return fail(invalid("currency", "must be a 3-letter ISO 4217 code like USD"))
 	}
 	tz := strings.TrimSpace(in.Timezone)
 	if tz == "" {
 		tz = defaultTZ
 	}
-	if _, err := time.LoadLocation(tz); err != nil {
-		return Household{}, Member{}, "", invalid("timezone", "unknown timezone %q", tz)
+	// Go also accepts "Local", the server's own zone, which browsers do not know.
+	if _, err := time.LoadLocation(tz); err != nil || tz == "Local" {
+		return fail(invalid("timezone", "unknown timezone %q", tz))
 	}
-	if _, err := cleanName("admin_name", in.AdminName); err != nil {
-		return Household{}, Member{}, "", err
-	}
-
 	h := Household{ID: id.New("hh"), Name: name, Currency: currency, Timezone: tz, CreatedAt: s.now().UTC()}
-	if err := s.store.CreateHousehold(ctx, h); err != nil {
-		return Household{}, Member{}, "", err
-	}
-	for _, c := range defaultCategories {
-		cat := Category{ID: id.New("cat"), HouseholdID: h.ID, Name: c.Name, Kind: c.Kind}
-		if err := s.store.CreateCategory(ctx, cat); err != nil {
-			return Household{}, Member{}, "", err
-		}
-	}
-	m, token, err := s.AddMember(ctx, h.ID, in.AdminName, RoleAdmin)
+	admin, hash, err := s.newMember(h.ID, in.Name, RoleAdmin, in.Username, in.Password)
 	if err != nil {
-		return Household{}, Member{}, "", err
+		return fail(err)
 	}
-	return h, m, token, nil
+	cats := make([]Category, len(defaultCategories))
+	for i, c := range defaultCategories {
+		cats[i] = Category{ID: id.New("cat"), HouseholdID: h.ID, Name: c.Name, Kind: c.Kind}
+	}
+	if err := s.store.CreateHousehold(ctx, h, cats, admin, hash); err != nil {
+		return fail(usernameError(err, admin.Username))
+	}
+	return h, admin, nil
 }
 
-// AddMember adds a person to a household and returns their new API token.
-// It is an operator action (CLI), so it takes a household ID, not an actor.
-func (s *Service) AddMember(ctx context.Context, householdID, name string, role Role) (Member, string, error) {
-	if _, err := s.store.GetHousehold(ctx, householdID); err != nil {
-		return Member{}, "", err
+// Register is open to anyone: it creates a new household with the caller as
+// its admin and signs them in. It never gives access to an existing household.
+func (s *Service) Register(ctx context.Context, in NewHousehold) (Session, error) {
+	_, admin, err := s.CreateHousehold(ctx, in)
+	if err != nil {
+		return Session{}, err
 	}
+	return s.newSession(ctx, admin)
+}
+
+// NewMember is the input to AddMember.
+type NewMember struct {
+	HouseholdID string
+	Name        string
+	Role        Role // default member
+	Username    string
+	Password    string
+}
+
+// AddMember adds a person to an existing household. It is an operator action
+// (CLI), so it takes a household ID, not an actor.
+func (s *Service) AddMember(ctx context.Context, in NewMember) (Member, error) {
+	if _, err := s.store.GetHousehold(ctx, in.HouseholdID); err != nil {
+		return Member{}, err
+	}
+	m, hash, err := s.newMember(in.HouseholdID, in.Name, in.Role, in.Username, in.Password)
+	if err != nil {
+		return Member{}, err
+	}
+	if err := s.store.CreateMember(ctx, m, hash); err != nil {
+		return Member{}, usernameError(err, m.Username)
+	}
+	return m, nil
+}
+
+// newMember validates a person's details and hashes their password.
+func (s *Service) newMember(householdID, name string, role Role, username, password string) (Member, string, error) {
 	name, err := cleanName("name", name)
 	if err != nil {
 		return Member{}, "", err
@@ -127,24 +159,26 @@ func (s *Service) AddMember(ctx context.Context, householdID, name string, role 
 	if !role.Valid() {
 		return Member{}, "", invalid("role", "must be admin or member")
 	}
-	m := Member{ID: id.New("mem"), HouseholdID: householdID, Name: name, Role: role, CreatedAt: s.now().UTC()}
-	token := NewToken()
-	if err := s.store.CreateMember(ctx, m, HashToken(token)); err != nil {
+	username = NormalizeUsername(username)
+	if err := CheckUsername(username); err != nil {
 		return Member{}, "", err
 	}
-	return m, token, nil
+	if err := CheckNewPassword(password); err != nil {
+		return Member{}, "", err
+	}
+	m := Member{
+		ID: id.New("mem"), HouseholdID: householdID, Name: name, Role: role,
+		Username: username, CreatedAt: s.now().UTC(),
+	}
+	return m, HashPassword(password), nil
 }
 
-// Authenticate returns the member that owns token.
-func (s *Service) Authenticate(ctx context.Context, token string) (Member, error) {
-	if !strings.HasPrefix(token, tokenPrefix) {
-		return Member{}, ErrUnauthorized
+// usernameError turns ErrUsernameTaken into a message for the username field.
+func usernameError(err error, username string) error {
+	if errors.Is(err, ErrUsernameTaken) {
+		return invalid("username", "%q is already taken", username)
 	}
-	m, err := s.store.MemberByTokenHash(ctx, HashToken(token))
-	if errors.Is(err, ErrNotFound) {
-		return Member{}, ErrUnauthorized
-	}
-	return m, err
+	return err
 }
 
 // Household returns the actor's household.

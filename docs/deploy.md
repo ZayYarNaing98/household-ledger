@@ -18,16 +18,16 @@ POSTGRES_PASSWORD=...      # make one up: openssl rand -hex 24
 
 Compose sets `STORE` and `DATABASE_URL` itself. PostgreSQL only reads `POSTGRES_PASSWORD` on its first start, so changing it in `.env` later does not change the database.
 
-Create the tables and your household, then start:
+Start it:
 
 ```sh
-docker compose run --rm -it --entrypoint hlctl app init -name Home -admin Alex -timezone Asia/Yangon
-docker compose up -d
+make up
 ```
 
-`hlctl init` asks for a password. Open `http://localhost:8080` and sign in. To use another port, set `PORT` in `.env`. Add family members with:
+Open `http://localhost:8080` and choose **Create an account**. To use another port, set `PORT` in `.env`. Each new account gets its own household. Add family members to yours with:
 
 ```sh
+docker compose exec db psql -U ledger -c "select id, name from households"   # find your hh_... ID
 docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam
 ```
 
@@ -99,6 +99,7 @@ To keep it running after a reboot, add a systemd unit for `bin/server`. Unlike C
 
 ## Security notes
 
+- Registration is open: anyone who can reach the app can create an account. They get their own household and cannot see yours.
 - Keep `.env` private: it holds your database password. It is git-ignored.
 - Leave `CLIENT_IP_HEADER` empty unless all traffic comes through a proxy that always overwrites that header. Otherwise visitors could forge it to dodge the sign-in limit.
 - PostgreSQL's port is not published; only the app's container can reach it.

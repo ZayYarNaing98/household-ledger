@@ -137,3 +137,45 @@ func TestChangePasswordSignsOutOtherSessions(t *testing.T) {
 		t.Errorf("new password: %v", err)
 	}
 }
+
+func TestRegisterValidation(t *testing.T) {
+	svc := newService(t)
+	ctx := context.Background()
+	ok := ledger.NewHousehold{HouseholdName: "Home", Name: "Alex", Username: "alex", Password: "long enough pw"}
+	first, err := svc.Register(ctx, ok)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	tests := []struct {
+		field  string
+		change func(*ledger.NewHousehold)
+	}{
+		{"username", func(*ledger.NewHousehold) {}}, // taken
+		{"username", func(in *ledger.NewHousehold) { in.Username = "" }},
+		{"password", func(in *ledger.NewHousehold) { in.Password = "short" }},
+		{"name", func(in *ledger.NewHousehold) { in.Name = " " }},
+		{"household_name", func(in *ledger.NewHousehold) { in.HouseholdName = "" }},
+		{"currency", func(in *ledger.NewHousehold) { in.Currency = "dollars" }},
+		{"timezone", func(in *ledger.NewHousehold) { in.Timezone = "Local" }},
+	}
+	for _, tt := range tests {
+		in := ok
+		tt.change(&in)
+		var ve *ledger.ValidationError
+		if _, err := svc.Register(ctx, in); !errors.As(err, &ve) || ve.Field != tt.field {
+			t.Errorf("%+v: got %v, want a validation error on %q", in, err, tt.field)
+		}
+	}
+
+	// A second account gets its own household, even with the same name.
+	other := ok
+	other.Username = "robin"
+	second, err := svc.Register(ctx, other)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if second.Member.HouseholdID == first.Member.HouseholdID {
+		t.Fatal("registering joined an existing household")
+	}
+}

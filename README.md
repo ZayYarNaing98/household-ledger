@@ -22,27 +22,28 @@ git clone https://github.com/ZayYarNaing98/household-ledger.git
 cd household-ledger
 cp .env.example .env               # then set POSTGRES_PASSWORD in .env
 
-make init NAME=Home ADMIN=Alex     # creates the database and asks for Alex's password
-make up                            # open http://localhost:8080 and sign in as "alex"
+make up                            # then open http://localhost:8080
 ```
+
+Choose **Create an account** on the sign-in page. Each new account gets its own household, with you as its admin.
 
 `make down` stops the app and PostgreSQL and keeps the data. After changing code, run `make up` again to rebuild and restart.
 
 The web UI shows monthly totals, entries by day, quick add, spending by category, delete with undo, and light, dark and system themes. It is plain HTML, CSS and JavaScript in `web/static`, embedded in the binary, with no build step.
 
-`make init` also prints an API token for scripts. Call the API with it:
+Scripts can use the same API by signing in and keeping the session cookie:
 
 ```sh
-TOKEN=hl_...
-curl -s localhost:8080/api/v1/categories -H "Authorization: Bearer $TOKEN"
+curl -s -c cookies.txt localhost:8080/api/v1/login -d '{"username": "alex", "password": "..."}'
+curl -s -b cookies.txt localhost:8080/api/v1/categories
 
-curl -s localhost:8080/api/v1/transactions -H "Authorization: Bearer $TOKEN" \
+curl -s -b cookies.txt localhost:8080/api/v1/transactions \
   -d '{"amount": 4500, "category_id": "cat_...", "note": "Lunch"}'
 
-curl -s "localhost:8080/api/v1/summary?period=month" -H "Authorization: Bearer $TOKEN"
+curl -s -b cookies.txt "localhost:8080/api/v1/summary?period=month"
 ```
 
-Add another person: `docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `docker compose run --rm -it --entrypoint hlctl app set-password -username sam`.
+Registering never joins an existing household. To add a person to yours: `docker compose run --rm -it --entrypoint hlctl app add-member -household hh_... -name Sam` (asks for Sam's password). Reset a forgotten password: `docker compose run --rm -it --entrypoint hlctl app set-password -username sam`.
 
 ## Hosting
 
@@ -52,11 +53,12 @@ To run without Docker, use Go 1.27 or later: `go run ./cmd/hlctl init -name Home
 
 ## API
 
-`/api/v1` endpoints accept either the session cookie from signing in, or `Authorization: Bearer <API token>` for scripts. Amounts are integers in minor units (4500 = 45.00).
+`/api/v1` endpoints need the session cookie from signing in or registering. Amounts are integers in minor units (4500 = 45.00).
 
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/healthz` | liveness check (no auth) |
+| POST | `/api/v1/register` | `{"name", "household_name", "username", "password"}`, optional `currency`, `timezone` → creates an account with its own household and sets the session cookie |
 | POST | `/api/v1/login` | `{"username", "password"}` → sets the session cookie |
 | POST | `/api/v1/logout` | ends this browser's session |
 | POST | `/api/v1/password` | `{"current_password", "new_password"}`; signs out other devices |
@@ -76,7 +78,7 @@ Errors always look like `{"error": {"code": "validation", "message": "amount: mu
 
 - Passwords are hashed with argon2id. Sessions last 30 days in an `HttpOnly`, `SameSite=Lax` cookie (also `Secure` over HTTPS), and only a hash of each session is stored.
 - Cross-site POST, PATCH and DELETE requests are rejected with Go's `http.CrossOriginProtection`.
-- Failed sign-ins are limited to 5 per username and 20 per IP every 15 minutes. Errors never say whether the username or the password was wrong.
+- Failed sign-ins are limited to 5 per username and 20 per IP every 15 minutes. Sign-ups are limited to 20 attempts per IP every hour. Sign-in errors never say whether the username or the password was wrong.
 
 ### Who can do what
 

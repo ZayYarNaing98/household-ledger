@@ -30,14 +30,17 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{srv: srv, svc: svc}
 }
 
-// newHousehold returns an admin token and the household ID.
-func (f *fixture) newHousehold(t *testing.T) (token, householdID string) {
+// newHousehold creates a household whose admin signs in as username. It
+// returns the admin's session token and the household ID.
+func (f *fixture) newHousehold(t *testing.T, username string) (token, householdID string) {
 	t.Helper()
-	h, _, token, err := f.svc.CreateHousehold(context.Background(), ledger.NewHousehold{Name: "Home", AdminName: "Alex"})
+	sess, err := f.svc.Register(context.Background(), ledger.NewHousehold{
+		HouseholdName: "Home", Name: "Alex", Username: username, Password: "long enough pw",
+	})
 	if err != nil {
 		t.Fatal(err)
 	}
-	return token, h.ID
+	return sess.Token, sess.Member.HouseholdID
 }
 
 // call sends a request and decodes the JSON response into out (if non-nil).
@@ -50,7 +53,7 @@ func (f *fixture) call(t *testing.T, method, path, token string, body any, out a
 	}
 	req, _ := http.NewRequest(method, f.srv.URL+path, r)
 	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
+		req.AddCookie(&http.Cookie{Name: "hl_session", Value: token})
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
@@ -80,7 +83,7 @@ func (f *fixture) foodID(t *testing.T, token string) string {
 
 func TestCreateListSummarise(t *testing.T) {
 	f := newFixture(t)
-	token, _ := f.newHousehold(t)
+	token, _ := f.newHousehold(t, "alex")
 	food := f.foodID(t, token)
 
 	var tx ledger.Transaction
@@ -112,7 +115,7 @@ func TestCreateListSummarise(t *testing.T) {
 
 func TestAuthRequired(t *testing.T) {
 	f := newFixture(t)
-	for _, token := range []string{"", "hl_not-a-real-token", "garbage"} {
+	for _, token := range []string{"", "hls_not-a-real-token", "garbage"} {
 		if status := f.call(t, "GET", "/api/v1/transactions", token, nil, nil); status != http.StatusUnauthorized {
 			t.Errorf("token %q: status %d, want 401", token, status)
 		}
@@ -126,8 +129,8 @@ func TestAuthRequired(t *testing.T) {
 // changeable by another, and the answer is always 404.
 func TestHouseholdIsolation(t *testing.T) {
 	f := newFixture(t)
-	ownerToken, _ := f.newHousehold(t)
-	otherToken, _ := f.newHousehold(t)
+	ownerToken, _ := f.newHousehold(t, "alex")
+	otherToken, _ := f.newHousehold(t, "robin")
 	food := f.foodID(t, ownerToken)
 
 	var tx ledger.Transaction
@@ -162,8 +165,14 @@ func TestHouseholdIsolation(t *testing.T) {
 
 func TestMemberCannotDeleteOthersEntry(t *testing.T) {
 	f := newFixture(t)
-	adminToken, householdID := f.newHousehold(t)
-	_, samToken, err := f.svc.AddMember(context.Background(), householdID, "Sam", ledger.RoleMember)
+	adminToken, householdID := f.newHousehold(t, "alex")
+	ctx := context.Background()
+	if _, err := f.svc.AddMember(ctx, ledger.NewMember{
+		HouseholdID: householdID, Name: "Sam", Username: "sam", Password: "long enough pw",
+	}); err != nil {
+		t.Fatal(err)
+	}
+	sam, err := f.svc.Login(ctx, "sam", "long enough pw")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,14 +181,14 @@ func TestMemberCannotDeleteOthersEntry(t *testing.T) {
 	var tx ledger.Transaction
 	f.call(t, "POST", "/api/v1/transactions", adminToken, map[string]any{"amount": 100, "category_id": food}, &tx)
 
-	if status := f.call(t, "DELETE", "/api/v1/transactions/"+tx.ID, samToken, nil, nil); status != http.StatusForbidden {
+	if status := f.call(t, "DELETE", "/api/v1/transactions/"+tx.ID, sam.Token, nil, nil); status != http.StatusForbidden {
 		t.Fatalf("member deleting admin's entry: status %d, want 403", status)
 	}
 }
 
 func TestValidationErrorShape(t *testing.T) {
 	f := newFixture(t)
-	token, _ := f.newHousehold(t)
+	token, _ := f.newHousehold(t, "alex")
 	food := f.foodID(t, token)
 
 	var body struct {

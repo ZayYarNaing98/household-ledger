@@ -15,13 +15,14 @@ import (
 // that filter is what keeps families' data apart. Lookups return ErrNotFound
 // when nothing matches.
 type Store interface {
-	CreateHousehold(ctx context.Context, h Household) error
+	// CreateHousehold stores a household with its categories and first admin,
+	// all or nothing. It returns ErrUsernameTaken like CreateMember.
+	CreateHousehold(ctx context.Context, h Household, cats []Category, admin Member, passwordHash string) error
 	GetHousehold(ctx context.Context, id string) (Household, error)
 
-	// CreateMember stores m with the SHA-256 hash of its API token
-	// (empty for members without one).
-	CreateMember(ctx context.Context, m Member, tokenHash string) error
-	MemberByTokenHash(ctx context.Context, tokenHash string) (Member, error)
+	// CreateMember stores m with their password hash. It returns
+	// ErrUsernameTaken if another member already has the username.
+	CreateMember(ctx context.Context, m Member, passwordHash string) error
 	GetMember(ctx context.Context, id string) (Member, error)
 	// MemberByUsername returns the member and their password hash.
 	MemberByUsername(ctx context.Context, username string) (Member, string, error)

@@ -28,16 +28,31 @@
         <p id="signin-error" class="error" role="alert" hidden></p>
         <button class="btn btn-strong" type="submit">Sign in</button>
       </form>
-      <details class="token-signin">
-        <summary>Sign in with an API token instead</summary>
-        <form id="token-form" class="stack">
-          <label class="field">API token
-            <input id="token" name="token" type="password" autocomplete="off" placeholder="hl_..." required>
-          </label>
-          <button class="btn btn-outline" type="submit">Use token</button>
-        </form>
-      </details>
-      <p class="muted small">Forgot your password? Ask your household admin to run <code>hlctl set-password</code>.</p>
+      <form id="register-form" class="stack" hidden>
+        <p class="muted small">This creates a new household with you as its admin.</p>
+        <label class="field">Your name
+          <input id="reg-name" type="text" autocomplete="name" maxlength="80" required>
+        </label>
+        <label class="field">Household name
+          <input id="reg-household" type="text" autocomplete="off" maxlength="80" placeholder="Home" required>
+        </label>
+        <label class="field">Currency (cannot be changed later)
+          <select id="reg-currency" required></select>
+        </label>
+        <label class="field">Username
+          <input id="reg-username" type="text" autocomplete="username" autocapitalize="none" spellcheck="false" minlength="3" maxlength="32" required>
+        </label>
+        <label class="field">Password (at least 10 characters)
+          <input id="reg-password" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <label class="field">Repeat password
+          <input id="reg-repeat" type="password" autocomplete="new-password" minlength="10" required>
+        </label>
+        <p id="register-error" class="error" role="alert" hidden></p>
+        <button class="btn btn-strong" type="submit">Create account</button>
+      </form>
+      <button id="auth-switch" class="btn btn-outline" type="button">Create an account</button>
+      <p id="forgot-hint" class="muted small">Forgot your password? Ask the person who runs this server to reset it with <code>hlctl set-password</code>.</p>
     </div>
   </main>
 
