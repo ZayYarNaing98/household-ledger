@@ -54,11 +54,18 @@ location / {
 }
 ```
 
+## Starting and stopping
+
+```sh
+make up      # build and start (docker compose up -d --build)
+make down    # stop, keeping the data (docker compose down)
+```
+
 ## Updating
 
 ```sh
 git pull
-docker compose up -d --build
+make up
 ```
 
 New database migrations are applied when the app starts.

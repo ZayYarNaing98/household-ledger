@@ -44,7 +44,7 @@ Add another person: `go run ./cmd/hlctl add-member -household hh_... -name Sam` 
 
 ## Hosting
 
-`docker compose up -d` runs the app and its PostgreSQL database on your own machine, at `http://localhost:8080`. Setup, access from other devices, HTTPS and backups: [docs/deploy.md](docs/deploy.md).
+`make up` runs the app and its PostgreSQL database in Docker on your own machine, at `http://localhost:8080`, and `make down` stops them. The data is kept. Setup, access from other devices, HTTPS and backups: [docs/deploy.md](docs/deploy.md).
 
 To use PostgreSQL in local development: set `STORE=postgres` and `DATABASE_URL` in `.env`, then `make init` and `make dev`.
 

@@ -4,13 +4,23 @@ include .env
 export
 endif
 
-.PHONY: dev test lint build migrate init docker clean
+.PHONY: dev up down test lint build migrate init docker clean
 
 # Build then run (instead of `go run`): `go run` exits with status 1 on
 # Ctrl+C, which makes make print an error after a clean shutdown.
-dev: ## run the API on :8080 (SQLite by default)
+dev: ## run the app on :8080 without Docker (SQLite by default)
 	@CGO_ENABLED=0 go build -o bin/server ./cmd/server
 	./bin/server
+
+# make mangles # and $ in values from .env, so let compose read the password
+# from .env itself.
+COMPOSE = env -u POSTGRES_PASSWORD docker compose
+
+up: ## build and start the app and PostgreSQL in Docker
+	$(COMPOSE) up -d --build
+
+down: ## stop them; the data stays in the db-data volume
+	$(COMPOSE) down
 
 test: ## run all tests with the race detector
 	go test -race ./...
